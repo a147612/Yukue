@@ -75,7 +75,7 @@ function Use({ u, cat, up, name }: { u: CategoryUse; cat?: Category; up?: Catego
     <div className="use">
       {name ? <span className="chip whole"><Icon name="budget" size={24} /></span> : <Chip cat={cat} size={46} icon={24} />}
       <div>
-        <div className="use-line"><span>{up && <span className="sub">{up.name}　</span>}{name ?? cat?.name}</span><b>{u.left < 0 ? `多花 ${whole(-u.left)}` : whole(u.left)}</b></div>
+        <div className="use-line"><span>{up && <span className="sub">{up.name}　</span>}{name ?? cat?.name}</span><b>{u.left < 0 ? `超支 ${whole(-u.left)}` : whole(u.left)}</b></div>
         <div className="use-line"><span className="cells" role="img" aria-label={`用了 ${Math.round(u.used * 100)}%`}>{cells.map((x, i) => <i key={i}><i style={{ scale: x, animationDelay: `${i * 35}ms` }} /></i>)}</span><span className={cx('sub', (u.pace === 'over' || u.pace === 'fast') && 'strong')}>{PACE[u.pace]}</span></div>
       </div>
     </div>

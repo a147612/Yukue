@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { summarize } from '../core/budget.ts';
+import { isOver, summarize } from '../core/budget.ts';
 import { addDays, addMonths, dayIn, daysBetween, daysInMonth, monthOf, weekday } from '../core/dates.ts';
 import { cost, sum } from '../core/money.ts';
 import { maybeSame } from '../core/notice.ts';
@@ -23,21 +23,21 @@ export function Home() {
   const book = useBook(), now = useToday(), desk = useDesk();
   const s = useMemo(() => summarize(book, now), [book, now]);
   const left = daysBetween(now, dayIn(monthOf(now), 31)) + 1;
-  const planned = s.plan > 0;
+  const planned = s.plan > 0, over = isOver(s);
   const hero = (
     <div className="hero">
       {!desk && <span className="sub">{dayLong(now)}</span>}
       <div>
-        <span className="hero-label">{planned ? '這個月還能花' : '這個月日常花了'}</span>
-        <Roll className="hero-num" value={planned ? s.remain : s.spent} />
+        <span className="hero-label">{over ? '這個月超支' : planned ? '這個月還能花' : '這個月日常花了'}</span>
+        <Roll className="hero-num" value={over ? -s.remain : planned ? s.remain : s.spent} />
       </div>
       {planned && (
         <div className="hero-side">
-          <span><small>{s.todayLeft < 0 ? '今天多花了' : '今天還能花'}</small><Roll value={Math.abs(s.todayLeft)} /></span>
+          {!over && <span><small>{s.todayLeft < 0 ? '今天多花了' : '今天還能花'}</small><Roll value={Math.abs(s.todayLeft)} /></span>}
           <span><small>離月底</small><b>{left} 天</b></span>
         </div>
       )}
-      {planned && s.travelSpent > s.travel && <a className="hero-note" href="#/analysis">旅遊另外花了 {whole(s.travelSpent)}{s.travel > 0 && `，比旅遊基金多 ${whole(s.travelSpent - s.travel)}`}，沒從這裡扣</a>}
+      {planned && s.travelSpent > s.travel && <a className="hero-note" href="#/analysis">旅遊另外花了 {whole(s.travelSpent)}{s.travel > 0 && `，比旅遊基金多 ${whole(s.travelSpent - s.travel)}`}，{over ? '沒算在裡面' : '沒從這裡扣'}</a>}
     </div>
   );
   if (desk) {

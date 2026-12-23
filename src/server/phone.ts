@@ -1,4 +1,4 @@
-import { summarize } from '../core/budget.ts';
+import { isOver, summarize } from '../core/budget.ts';
 import { categoryFor } from '../core/categories.ts';
 import { dayIn, daysBetween, monthOf } from '../core/dates.ts';
 import { cost, sum } from '../core/money.ts';
@@ -16,9 +16,10 @@ import type { Desk } from './store.ts';
 export interface Clock { day: Day; time: string }
 const money = (n: number) => Math.round(n).toLocaleString('en-US');
 
-/** 今天還能花多少, in one line. */
+/** 今天還能花多少, in one line, or by how much the month went over. */
 function leftLine(d: Desk, now: Day): string {
   const s = summarize(d.book, now);
+  if (isOver(s)) return `這個月超支 ${money(-s.remain)}`;
   return s.plan ? (s.todayLeft >= 0 ? `今天還能花 ${money(s.todayLeft)}` : `今天多花了 ${money(-s.todayLeft)}`) : '';
 }
 const nameOf = (d: Desk, id: string) => d.book.categories.find((c) => c.id === id)?.name ?? '';
@@ -72,7 +73,9 @@ export async function fromLine(d: Desk, line: string, now: Clock): Promise<{ sav
 
 export interface Today {
   month: number; day: number; weekday: number;
-  /** Whether there is a total or an income to go by. Without one `left` is what was spent. */
+  /** What the widget says, in words made here: the script on the phone was pasted there, and can't be updated from afar. */
+  title: string; amount: number; now: string;
+  /** Whether there is a total or an income to go by. Without one `left` is what was spent. A widget pasted before 0.2.2 goes by these. */
   planned: boolean;
   left: number; today: number; daysLeft: number; spent: number;
   /** What was spent on each day of the month so far. */
@@ -88,9 +91,11 @@ export function todayFor(d: Desk, now: Day): Today {
     if (e.deleted || e.kind !== 'expense' || monthOf(e.date) !== m || e.date > now || place(e) !== 'daily') continue;
     days[+e.date.slice(8) - 1] = sum([days[+e.date.slice(8) - 1], cost(e)]);
   }
+  const over = isOver(s), planned = s.plan > 0;
   return {
-    month: +m.slice(5), day: n, weekday: new Date(`${now}T00:00Z`).getUTCDay(), planned: s.plan > 0,
-    left: Math.round(s.plan > 0 ? s.remain : s.spent), today: Math.round(s.todayLeft), daysLeft: daysBetween(now, dayIn(m, 31)) + 1, spent: Math.round(s.spent), days: days.map(Math.round),
+    title: over ? '這個月超支' : planned ? '這個月還能花' : '這個月花了', amount: Math.round(over ? -s.remain : planned ? s.remain : s.spent), now: over || !planned ? '' : leftLine(d, now),
+    month: +m.slice(5), day: n, weekday: new Date(`${now}T00:00Z`).getUTCDay(), planned,
+    left: Math.round(planned ? s.remain : s.spent), today: Math.round(s.todayLeft), daysLeft: daysBetween(now, dayIn(m, 31)) + 1, spent: Math.round(s.spent), days: days.map(Math.round),
     waiting: due(d.book.recurring, d.book.entries, now).ask.length + d.book.entries.filter((e) => e.check && !e.deleted).length,
   };
 }

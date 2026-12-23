@@ -22,7 +22,7 @@ export interface Env {
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 export const INSTRUCTIONS = `ゆくえ is the user's own bookkeeping app (Taiwan, amounts in 台幣元). These tools read and change its records; the app picks changes up the next time it syncs.
 - Answer questions with overview, analyse and list_entries. Do not guess numbers.
-- 還能花 is the monthly total (每月總額), or the income when none is set, less 固定花費, 年繳預留 and 旅遊基金, less daily spending.
+- 還能花 is the monthly total (每月總額), or the income when none is set, less 固定花費, 年繳預留 and 旅遊基金, less daily spending. Below zero it is called 超支: say by how much the month went over, and leave out what is left for today.
 - Only the user's own spending is recorded. If they paid for others too, ask what their own part was and record that.
 - Ways to pay are 現金 and credit cards. LINE Pay, Apple Pay and the like count as the credit card.
 - 水電瓦斯 differs each time, so it is daily spending, not a fixed cost.

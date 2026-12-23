@@ -24,7 +24,7 @@ export interface Summary {
   /** What is left for daily spending once the three above are taken off. */
   daily: number;
   spent: number;
-  /** 這個月還能花. Below zero once overspent. */
+  /** 這個月還能花. Below zero once overspent, which is shown as 超支 (see isOver). */
   remain: number;
   /** 今天可以花 before anything is spent today, and what is left of it now. */
   todayAllowance: number;
@@ -33,6 +33,9 @@ export interface Summary {
   /** From today to the end of the month. */
   days: { date: Day; allowance: number }[];
 }
+
+/** 超支: the month went over what was set. What is left today says nothing then. */
+export const isOver = (s: Summary): boolean => s.plan > 0 && Math.round(s.remain) < 0;
 
 const live = (b: Book, m: Month) => b.entries.filter((e) => !e.deleted && monthOf(e.date) === m);
 

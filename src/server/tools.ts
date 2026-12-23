@@ -1,5 +1,5 @@
 import { byPayment, compare, often, spentByMonth } from '../core/analyse.ts';
-import { budgetFor, categoryUse, summarize } from '../core/budget.ts';
+import { budgetFor, categoryUse, isOver, summarize } from '../core/budget.ts';
 import { bigOf, bucketsOf, categoryFor } from '../core/categories.ts';
 import { addMonths, dayIn, monthOf, weekday } from '../core/dates.ts';
 import { amounts, numberIn } from '../core/instalments.ts';
@@ -87,9 +87,9 @@ export const TOOLS: Tool[] = [
     inputSchema: obj({ month: { type: 'string', description: 'YYYY-MM. Default: this month.' } }),
     run(d, a, now) {
       const m = monthOr(a.month, monthOf(now.day)), current = m === monthOf(now.day), s = summarize(d.book, now.day, undefined, m), out: string[] = [];
-      out.push(`${m}: ${budgetFor(d.book.budgets, m)?.total ? `每月總額 ${money(s.plan)}, ` : ''}收入 ${money(s.income)}, 固定花費 ${money(s.fixed)}, 年繳預留 ${money(s.reserve)}, 旅遊基金 ${money(s.travel)}, 日常可花 ${money(s.daily)}, 日常花了 ${money(s.spent)}, 還能花 ${money(s.remain)}.`);
-      if (s.travelSpent) out.push(`旅遊花了 ${money(s.travelSpent)} (not taken off 還能花).`);
-      if (current) out.push(`今天 (${now.day}) 還能花 ${money(s.todayLeft)}, 今天花了 ${money(s.todaySpent)}.`);
+      out.push(`${m}: ${budgetFor(d.book.budgets, m)?.total ? `每月總額 ${money(s.plan)}, ` : ''}收入 ${money(s.income)}, 固定花費 ${money(s.fixed)}, 年繳預留 ${money(s.reserve)}, 旅遊基金 ${money(s.travel)}, 日常可花 ${money(s.daily)}, 日常花了 ${money(s.spent)}, ${isOver(s) ? `超支 ${money(-s.remain)}` : `還能花 ${money(s.remain)}`}.`);
+      if (s.travelSpent) out.push(`旅遊花了 ${money(s.travelSpent)} (not part of 還能花 or 超支).`);
+      if (current) out.push(`今天 (${now.day}) ${isOver(s) ? '' : `還能花 ${money(s.todayLeft)}, 今天`}花了 ${money(s.todaySpent)}.`);
       const use = categoryUse(d.book, now.day, m);
       out.push(use.length ? `Targets: ${use.map((u) => `${path(d, u.categoryId)} ${money(u.spent)}/${money(u.limit)}`).join(', ')}` : 'No targets set.');
       if (current) {

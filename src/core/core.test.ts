@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { byPayment, compare, often, shares, spentByMonth, statement, statementDays } from './analyse.ts';
-import { budgetFor, categoryUse, dailyUse, summarize, weekendWeight } from './budget.ts';
+import { budgetFor, categoryUse, dailyUse, isOver, summarize, weekendWeight } from './budget.ts';
 import { addDays, addMonths, dayIn, daysInMonth, weekday } from './dates.ts';
 import { entry, item, sampleBook } from './fixtures.ts';
 import { amounts, creditHeld, dueIn, numberIn } from './instalments.ts';
@@ -90,6 +90,7 @@ describe('budget', () => {
 
   it('takes fixed costs, the reserve and the travel fund off income first', () => {
     const s = summarize(sampleBook(), TODAY, 1.36);
+    expect(isOver(s)).toBe(false);
     expect(s).toMatchObject({ income: 75000, fixed: 29000, reserve: 3000, travel: 15000, daily: 28000, spent: 19640, remain: 8360 });
     expect([s.todayAllowance, s.todaySpent, s.todayLeft]).toEqual([889, 285, 604]);
     expect(s.days).toHaveLength(9);
@@ -122,6 +123,7 @@ describe('budget', () => {
     expect(summarize(b, TODAY, 1.36)).toMatchObject({ remain: 8060, todayAllowance: 889, todayLeft: 304 });
     b.entries.push(entry(TODAY, 10000));
     expect(summarize(b, TODAY, 1.36).remain).toBe(-1940);
+    expect(isOver(summarize(b, TODAY, 1.36))).toBe(true);
   });
 
   it('goes by the total that was set, whatever comes in', () => {

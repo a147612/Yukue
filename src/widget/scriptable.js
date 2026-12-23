@@ -9,11 +9,11 @@ const ink = Color.dynamic(new Color('#17191B'), new Color('#F2F4F5'));
 const soft = Color.dynamic(new Color('#5E666C'), new Color('#9AA3A9'));
 const ground = Color.dynamic(new Color('#FBFCFC'), new Color('#1B1E21'));
 const money = (n) => String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+$)/g, ',');
-const signed = (n) => (n < 0 ? '−' : '') + money(n);
 
-// 沒網路的時候，顯示上一次拿到的數字。
+// 要顯示的字和數字都由ゆくえ給，以後改說法不用重貼這段程式。
+// 沒網路的時候，顯示上一次拿到的。
 async function load() {
-  const files = FileManager.local(), path = files.joinPath(files.documentsDirectory(), 'yukue-widget.json');
+  const files = FileManager.local(), path = files.joinPath(files.documentsDirectory(), 'yukue-widget-2.json');
   try {
     const r = new Request(LINK);
     r.timeoutInterval = 12;
@@ -36,10 +36,10 @@ function put(to, text, font, color = ink) {
 }
 
 function numbers(to, t, small) {
-  put(to, t.planned ? '這個月還能花' : '這個月花了', Font.systemFont(13), soft);
-  put(to, signed(t.left), Font.lightRoundedSystemFont(40));
+  put(to, t.title, Font.systemFont(13), soft);
+  put(to, money(t.amount), Font.lightRoundedSystemFont(40));
   if (small) to.addSpacer(); else to.addSpacer(16);
-  if (t.planned) put(to, t.today < 0 ? `今天多花了 ${money(t.today)}` : `今天還能花 ${money(t.today)}`, Font.mediumSystemFont(14));
+  if (t.now) put(to, t.now, Font.mediumSystemFont(14));
   // 小的放不下兩件事，先說比較要緊的。
   const more = [t.old && '沒網路，這是上次的', t.waiting && `${t.waiting} 筆等你確認`, `離月底 ${t.daysLeft} 天`].filter(Boolean);
   put(to, more.slice(0, small || t.old ? 1 : 2).join('，'), Font.systemFont(12), soft);
@@ -76,19 +76,19 @@ function build(t, family) {
     m.minimumScaleFactor = 0.6;
     return w;
   }
-  const white = Color.white();
-  if (family === 'accessoryInline') { put(w, `${t.planned ? '還能花' : '花了'} ${signed(t.left)}`, Font.systemFont(14), white); return w; }
+  const white = Color.white(), short = t.title.replace('這個月', '');
+  if (family === 'accessoryInline') { put(w, `${short} ${money(t.amount)}`, Font.systemFont(14), white); return w; }
   if (family === 'accessoryCircular') {
     w.addAccessoryWidgetBackground = true;
-    const a = put(w, t.planned ? '今天' : '花了', Font.systemFont(10), white), b = put(w, signed(t.planned ? t.today : t.left), Font.semiboldRoundedSystemFont(17), white);
+    const a = put(w, t.now ? '今天' : short, Font.systemFont(10), white), b = put(w, t.now ? (t.today < 0 ? '−' : '') + money(t.today) : money(t.amount), Font.semiboldRoundedSystemFont(17), white);
     a.centerAlignText();
     b.centerAlignText();
     return w;
   }
   if (family === 'accessoryRectangular') {
-    put(w, t.planned ? '這個月還能花' : '這個月花了', Font.systemFont(12), white);
-    put(w, signed(t.left), Font.semiboldRoundedSystemFont(24), white);
-    if (t.planned) put(w, `今天 ${signed(t.today)}`, Font.systemFont(12), white);
+    put(w, t.title, Font.systemFont(12), white);
+    put(w, money(t.amount), Font.semiboldRoundedSystemFont(24), white);
+    put(w, t.now || `離月底 ${t.daysLeft} 天`, Font.systemFont(12), white);
     return w;
   }
   w.backgroundColor = ground;
