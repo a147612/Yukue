@@ -63,10 +63,10 @@ repo 的 **Settings › Pages › Source** 選 **GitHub Actions**。之後推到
 
 ### 設定（只做一次）
 
-已經有自己的 Google 用戶端（別的自用 App 用的）就沿用：在那個用戶端多加一條第 4 步的重新導向 URI，再做第 5 步。
+已經有自己的 Google 用戶端（別的自用 App 用的）就沿用：在品牌的「已授權網域」加上 `<專案>.supabase.co`，在那個用戶端多加一條第 4 步的重新導向 URI，按「新增密鑰」拿一組新的（Google 只在建立時顯示完整密鑰，舊的留著給原本的 App 用），再做第 5 步。
 
 1. [建立 Google Cloud 專案](https://console.cloud.google.com/projectcreate)，啟用 [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com)。
-2. [Google 驗證平台](https://console.cloud.google.com/auth/overview)：填應用程式名稱和信箱，目標對象選「外部」。品牌的首頁填 App 網址，隱私權政策填 App 網址加 `privacy.html`。
+2. [Google 驗證平台](https://console.cloud.google.com/auth/overview)：填應用程式名稱和信箱，目標對象選「外部」。品牌的首頁填 App 網址，隱私權政策填 App 網址加 `privacy.html`，已授權網域加上 App 的網域和 `<專案>.supabase.co`。
 3. **資料存取** 加上範圍 `https://www.googleapis.com/auth/drive.file`，再到 **目標對象** 按「發布應用程式」。沒有發布的話 Google 每 7 天會讓連線失效，要重新連接。
 4. **用戶端 › 建立用戶端**：「網頁應用程式」，已授權的重新導向 URI 填 `https://<專案>.supabase.co/functions/v1/yukue/backup/oauth`。
 5. 用戶端 ID 和密鑰存到 Supabase › **Edge Functions › Secrets**：`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`。
