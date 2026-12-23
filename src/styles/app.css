@@ -285,7 +285,7 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .small-cats .pill { animation: rise .4s var(--out) backwards; }
 .seg { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); padding: 3px; border-radius: calc(var(--round) * 22px); background: var(--field); }
 .seg .knob { left: 3px; top: 3px; bottom: 3px; width: calc((100% - 6px) / var(--n)); border-radius: calc(var(--round) * 19px); }
-.seg button { position: relative; min-width: 0; height: 38px; font-size: 14px; text-align: center; white-space: nowrap; color: var(--nav); transition: color .25s; }
+.seg button { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; height: 38px; font-size: 14px; text-align: center; white-space: nowrap; color: var(--nav); transition: color .25s; }
 .seg button[aria-pressed='true'] { color: var(--ink); }
 .seg-dark .knob { background: var(--key); }
 .seg-dark button[aria-pressed='true'] { color: var(--inverse); }

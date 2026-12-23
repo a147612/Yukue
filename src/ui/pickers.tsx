@@ -40,4 +40,4 @@ export function CategoryPicker({ cats, kind, value, onChange }: { cats: Category
 }
 
 export const PayPicker = ({ payments, value, onChange }: { payments: Payment[]; value: string | null; onChange: (id: string) => void }) =>
-  <Seg label="支付方式" dark options={livePayments(payments)} value={value} onChange={onChange} />;
+  <Seg label="支付方式" dark options={livePayments(payments).map((p) => ({ id: p.id, name: p.name, icon: p.type }))} value={value} onChange={onChange} />;

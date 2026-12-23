@@ -1,8 +1,8 @@
 import { isOver, summarize } from '../core/budget.ts';
-import { categoryFor } from '../core/categories.ts';
+import { categoryFor, relevant } from '../core/categories.ts';
 import { dayIn, daysBetween, monthOf } from '../core/dates.ts';
 import { cost, sum } from '../core/money.ts';
-import { placer } from '../core/owner.ts';
+import { byHand, placer } from '../core/owner.ts';
 import { cardNamed, cardsOf, readNotice, samePayment } from '../core/notice.ts';
 import { readQuick } from '../core/quick.ts';
 import { due } from '../core/recurring.ts';
@@ -81,10 +81,20 @@ export interface Today {
   /** What was spent on each day of the month so far. */
   days: number[];
   waiting: number;
+  /** What is usually written down around this time, for a button each. */
+  quick: { name: string; amount: number }[];
+}
+
+/** The four most likely ones for now, made up to four with those of other times of day. */
+function quickOnes(d: Desk, now: Clock): Today['quick'] {
+  const mine = relevant(byHand(d.book, now.day), d.book.categories, false), out = new Map<string, { name: string; amount: number }>();
+  for (const time of [now.time, '08:30', '12:30', '18:30']) for (const s of suggest(mine, '', { date: now.day, time }, 4)) if (out.size < 4 && !out.has(s.note)) out.set(s.note, { name: s.note, amount: s.amount });
+  return [...out.values()];
 }
 
 /** What the widget shows. */
-export function todayFor(d: Desk, now: Day): Today {
+export function todayFor(d: Desk, clock: Clock): Today {
+  const now = clock.day;
   const s = summarize(d.book, now), m = monthOf(now), n = +now.slice(8);
   const days = Array<number>(n).fill(0), place = placer(d.book);
   for (const e of d.book.entries) {
@@ -97,5 +107,6 @@ export function todayFor(d: Desk, now: Day): Today {
     month: +m.slice(5), day: n, weekday: new Date(`${now}T00:00Z`).getUTCDay(), planned,
     left: Math.round(planned ? s.remain : s.spent), today: Math.round(s.todayLeft), daysLeft: daysBetween(now, dayIn(m, 31)) + 1, spent: Math.round(s.spent), days: days.map(Math.round),
     waiting: due(d.book.recurring, d.book.entries, now).ask.length + d.book.entries.filter((e) => e.check && !e.deleted).length,
+    quick: quickOnes(d, clock),
   };
 }

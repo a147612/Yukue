@@ -194,6 +194,8 @@ describe('the phone', () => {
     const t = await (await call(`today/${PHONE}`)).json();
     expect(t).toMatchObject({ title: '這個月還能花', amount: 39715 });
     expect(t.now).toMatch(/^今天還能花 /);
+    expect(t.quick).toContainEqual({ name: '雞肉飯', amount: 110 });
+    expect(t.quick.map((q: { name: string }) => q.name)).not.toContain('房租');
     expect(t).toMatchObject({ month: 12, day: 23, weekday: 3, planned: true, left: 39715, daysLeft: 9, spent: 285, waiting: 0 });
     expect(t.days).toHaveLength(23);
     expect([t.days[19], t.days[21], t.days[22]]).toEqual([110, 65, 0]);

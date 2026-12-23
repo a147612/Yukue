@@ -54,7 +54,7 @@ repo 的 **Settings › Pages › Source** 選 **GitHub Actions**。之後推到
 - **Claude**：在對話裡查帳、補記、改分類、調預算、加固定收支。每次改動都記著改之前的樣子，說一句「復原」就退回去。
 - **說一句就記**：iPhone 捷徑，說「雞肉飯 110」或「昨天火鍋 540 刷卡」。分類和支付方式照以前記過的帶入。
 - **消費通知**：iPhone 捷徑的「通知」自動化，把銀行 App 和 LINE Pay 的消費通知送過來記一筆，在首頁確認。優惠、帳單、退款不記；同一筆消費通知兩次只記一次；看不懂的通知留著，請 Claude 整理。
-- **桌面小工具**：用免費的 [Scriptable](https://scriptable.app)，程式在 [`src/widget/scriptable.js`](src/widget/scriptable.js)。桌面小的、中的和鎖定畫面都能用。
+- **桌面小工具**：用免費的 [Scriptable](https://scriptable.app)，程式在 [`src/widget/scriptable.js`](src/widget/scriptable.js)。桌面小的、中的、大的和鎖定畫面都能用。中的和大的有常記的按鈕，點了會打開「記一筆」捷徑並先填好。iOS 不讓小工具打開加到主畫面的網頁 App（只會開到 Safari），所以記帳走捷徑。
 
 連結是「伺服器網址＋一長串隨機權杖」，只在建立的時候顯示一次，資料庫只存它的 SHA-256。給 Claude 的能讀能改；給手機的只能記一筆和看今天的數字。在 App 裡刪掉連結，馬上就不能用。
 
@@ -94,6 +94,7 @@ src/pages/    各個畫面
 src/ui/       共用元件、圖示、主題
 src/server/   伺服器：Claude 的工具、讀通知和一句話、小工具的數字、Google 雲端備份
 src/widget/   Scriptable 桌面小工具
+shortcuts/    iPhone 捷徑檔，make.py 產生，要在 Mac 上簽署才能加入
 supabase/     資料表和 Edge Function
 ```
 

@@ -61,7 +61,7 @@ export function Links() {
         </Panel>
 
         <Panel title="iPhone 捷徑和小工具">
-          <p className="explain">這條連結只能記一筆和看今天的數字，不能翻以前的帳。</p>
+          <p className="explain">這條連結只能記一筆、看這個月的數字和常記的幾筆，不能翻以前的帳。</p>
           {made.phone ? <PhoneSteps token={made.phone} /> : <button type="button" className="add-row" disabled={busy} onClick={() => void make('phone')}><Icon name="plus" size={18} width={1.6} />建立手機用的連結</button>}
         </Panel>
 
@@ -87,12 +87,12 @@ function PhoneSteps({ token }: { token: string }) {
   return (
     <>
       <p className="note">這條連結只顯示這一次。三個都要用的話，在這頁一次做完；離開之後要用，就再建立一條。</p>
-      {item('quick', '說一句就記', '「雞肉飯 110」，可以放在動作按鈕')}
+      {item('quick', '記一筆的捷徑', '說或打「雞肉飯 110」就記，小工具和動作按鈕都用它')}
       {at === 'quick' && (
         <>
           <ol className="steps">
             <li>打開「捷徑」，新增一個捷徑，取名「記一筆」。</li>
-            <li>加入「聽寫文字」。想用打字的，改加「要求輸入」。</li>
+            <li>加入「要求輸入」，預設答案選「捷徑輸入」，這樣從小工具點常記的會先幫你填好。</li>
             <li>加入「取得 URL 內容」，網址貼上下面這條。展開之後，方法選 POST，要求內文選 JSON，加一個文字欄位，名稱 text，內容選上一步的文字。</li>
             <li>加入「取得字典值」，取 text 的值，再加入「顯示通知」顯示它。</li>
             <li>想按一下就記：「設定 › 動作按鈕」選「捷徑」，指定「記一筆」。</li>
@@ -113,7 +113,7 @@ function PhoneSteps({ token }: { token: string }) {
           <p className="note">優惠、帳單和退款的通知不會記。銀行和 LINE Pay 都通知同一筆時，只會記一次，都算信用卡。</p>
         </>
       )}
-      {item('widget', '桌面小工具', '還能花多少，和這個月每天的圓點')}
+      {item('widget', '桌面小工具', '還能花多少，點常記的就能記一筆')}
       {at === 'widget' && (
         <>
           <ol className="steps">
@@ -122,7 +122,7 @@ function PhoneSteps({ token }: { token: string }) {
             <li>長按桌面，加入 Scriptable 的小工具，小的、中的或鎖定畫面的都可以。長按小工具選「編輯」，Script 選 ゆくえ。</li>
           </ol>
           <button type="button" className="save" onClick={() => void copy(script.replace('__LINK__', serverUrl('today', token)), '貼到 Scriptable')}>複製小工具的程式</button>
-          <p className="note">點小工具會打開「記一筆」捷徑，所以先把上面的「說一句就記」做好。</p>
+          <p className="note">點小工具會打開「記一筆」捷徑，所以先把上面的「記一筆的捷徑」做好。中的和大的有常記的按鈕，點了會先填好讓你看過再送出。中的想看每天的圓點，在小工具的 Parameter 填「月曆」。</p>
         </>
       )}
     </>

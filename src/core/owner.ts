@@ -3,7 +3,7 @@ import { addDays, monthOf } from './dates.ts';
 import { dueIn } from './instalments.ts';
 import { isPayment } from './recurring.ts';
 import { fold } from './text.ts';
-import type { Book, Bucket, Entry, Instalment, Month } from './types.ts';
+import type { Book, Bucket, Day, Entry, Instalment, Month } from './types.ts';
 
 // A record from the old app, or one typed by hand, does not say which bill it
 // paid. This finds out, so that a bill already in the records is neither
@@ -52,6 +52,17 @@ export function placer(b: Book): (e: Entry) => Bucket {
 
 /** The recurring item an entry paid, made by it or not. */
 export const itemOf = (b: Book, e: Entry): string | undefined => e.recurringId ?? owners(b).of.get(e.id)?.item;
+
+/**
+ * What one writes down oneself. Bills, instalments and whatever goes by the
+ * name of a planned item are recorded or asked about by the app, so offering
+ * them for a quick tap would only get them recorded twice.
+ */
+export function byHand(b: Book, now: Day): Entry[] {
+  const place = placer(b);
+  const planned = new Set([...b.recurring.filter((r) => !r.deleted && (!r.end || r.end >= now)), ...b.instalments.filter((i) => !i.deleted)].map((x) => fold(x.name)));
+  return b.entries.filter((e) => !itemOf(b, e) && place(e) !== 'fixed' && !planned.has(fold(e.note)));
+}
 
 /** What an instalment adds to month m on top of the records: nothing once the records hold it. */
 export const stillDue = (b: Book, i: Instalment, m: Month): number => (owners(b).paid.has(`${i.id} ${m}`) ? 0 : dueIn(i, m));

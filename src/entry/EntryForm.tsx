@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { bucketsOf, categoryFor, learned, relevant } from '../core/categories.ts';
 import { today } from '../core/dates.ts';
+import { byHand } from '../core/owner.ts';
 import { entryFor, type Due } from '../core/recurring.ts';
 import { suggest } from '../core/suggest.ts';
 import { fold } from '../core/text.ts';
@@ -53,9 +54,9 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
 
   const ideas = useMemo(() => {
     if (!expense || (entry && fold(d.note) === fold(entry.note)) || due) return [];
-    const list = suggest(relevant(book.entries, book.categories, onTrip), d.note, { date: d.date, time: d.time || clock() }, 6);
+    const list = suggest(relevant(d.note.trim() ? book.entries : byHand(book, now), book.categories, onTrip), d.note, { date: d.date, time: d.time || clock() }, 6);
     return list.filter((s) => !(fold(s.note) === fold(d.note) && s.amount === money(d.amount)));
-  }, [book, expense, entry, due, d.note, d.date, d.time, d.amount, onTrip]);
+  }, [book, now, expense, entry, due, d.note, d.date, d.time, d.amount, onTrip]);
 
   const rename = (note: string) => {
     const more: Partial<Draft> = { note };

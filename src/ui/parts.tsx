@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import type { Category } from '../core/types.ts';
 import { CategoryIcon, hue, Icon } from './Icons.tsx';
 import { whole, yuan } from './format.ts';
@@ -38,20 +38,23 @@ export const Chip = ({ cat, size = 36, icon = 19 }: { cat?: Category; size?: num
 /** A bar that fills to a share from 0 to 1. */
 export const Bar = ({ share }: { share: number }) => <span className="bar"><span style={{ width: `${Math.max(0, Math.min(1, share)) * 100}%` }} /></span>;
 
+type Choice<T> = { id: T; name: string; icon?: ComponentProps<typeof Icon>['name'] };
+
 /** A few choices side by side, with a knob that slides to the one picked. More than four scroll as chips. */
-export function Seg<T extends string>({ label, options, value, onChange, dark }: { label: string; options: { id: T; name: string }[]; value: T | null; onChange: (id: T) => void; dark?: boolean }) {
+export function Seg<T extends string>({ label, options, value, onChange, dark }: { label: string; options: Choice<T>[]; value: T | null; onChange: (id: T) => void; dark?: boolean }) {
   const at = options.findIndex((o) => o.id === value);
+  const face = (o: Choice<T>) => <>{o.icon && <Icon name={o.icon} size={18} width={1.5} />}{o.name}</>;
   if (options.length > 4) {
     return (
       <div role="group" aria-label={label} className="scroll-row">
-        {options.map((o) => <button key={o.id} type="button" className="pill" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>{o.name}</button>)}
+        {options.map((o) => <button key={o.id} type="button" className="pill" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>{face(o)}</button>)}
       </div>
     );
   }
   return (
     <div role="group" aria-label={label} className={cx('seg', dark && 'seg-dark')} style={{ '--n': options.length, '--at': Math.max(0, at) } as CSSProperties}>
       <span aria-hidden="true" className={cx('knob', at < 0 && 'gone')} />
-      {options.map((o) => <button key={o.id} type="button" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>{o.name}</button>)}
+      {options.map((o) => <button key={o.id} type="button" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>{face(o)}</button>)}
     </div>
   );
 }

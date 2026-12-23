@@ -6,6 +6,7 @@ import { entry, item, sampleBook } from './fixtures.ts';
 import { amounts, creditHeld, dueIn, numberIn } from './instalments.ts';
 import { sum } from './money.ts';
 import { due, dueFor, entryFor, occurrences, upcoming } from './recurring.ts';
+import { byHand } from './owner.ts';
 import { suggest } from './suggest.ts';
 
 const TODAY = '2026-12-23';
@@ -237,5 +238,11 @@ describe('suggest', () => {
   it('goes by the time of day before anything is typed', () => {
     expect(suggest(list, '', { date: TODAY, time: '12:30' }).map((s) => s.note)).toEqual(['雞肉飯']);
     expect(suggest(list, '', { date: TODAY, time: '08:00' }).map((s) => s.note)).toEqual(['Latte']);
+  });
+  it('leaves out what the app records or asks about by itself', () => {
+    const at = { time: '12:10' }, b = { ...sampleBook(), entries: [...list,
+      entry('2026-12-05', 22000, { ...at, note: '房租', categoryId: 'home' }), entry('2026-12-06', 900, { ...at, note: '修水管', categoryId: 'home' }),
+      entry('2026-12-21', 20, { ...at, note: '回程公車' }), entry('2026-12-12', 1400, { ...at, note: '手機', categoryId: 'home' })] };
+    expect(suggest(byHand(b, TODAY), '', { date: TODAY, time: '12:30' }).map((s) => s.note)).toEqual(['雞肉飯']);
   });
 });

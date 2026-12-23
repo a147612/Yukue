@@ -82,7 +82,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   if (!who || who.scope !== (route === 'mcp' ? 'claude' : 'phone')) return json({ error: '這條連結不能用：可能已經刪掉，或複製時少了幾個字。到ゆくえ的設定再建立一條。' }, 401);
   const store = env.store(who.uid), now = clockAt(store.now()), open = () => Desk.open(store);
 
-  if (route === 'today') return req.method === 'GET' ? json(todayFor(await open(), now.day)) : none(405);
+  if (route === 'today') return req.method === 'GET' ? json(todayFor(await open(), now)) : none(405);
   // Nothing is ever sent on its own, so there is no stream to open.
   if (req.method === 'DELETE') return none(204);
   if (req.method !== 'POST') return none(405);
