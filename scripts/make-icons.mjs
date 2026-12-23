@@ -7,9 +7,10 @@ import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const file = (p) => fileURLToPath(new URL(`../public/${p}`, import.meta.url));
 const svg = readFileSync(file('favicon.svg'), 'utf8');
-// iOS rounds the corners itself, and a maskable icon is cut to any shape.
+// iOS rounds the corners itself. A maskable icon may be cut to a circle, so its art stays inside one.
 const square = svg.replace('rx="112"', 'rx="0"');
-const targets = [['icons/icon-192.png', 192, svg], ['icons/icon-512.png', 512, svg], ['icons/apple-touch-icon.png', 180, square], ['icons/icon-maskable-512.png', 512, square]];
+const inside = square.replace('<g id="art"', '<g id="art" transform="translate(256 256) scale(.78) translate(-256 -256)"');
+const targets = [['icons/icon-192.png', 192, svg], ['icons/icon-512.png', 512, svg], ['icons/home-calendar.png', 180, square], ['icons/icon-maskable-512.png', 512, inside]];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
 const page = await browser.newPage();
