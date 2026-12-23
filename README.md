@@ -37,7 +37,7 @@ repo 的 **Settings › Pages › Source** 選 **GitHub Actions**。之後推到
 2. **Project Settings › API Keys**：把專案網址和 publishable key（`sb_publishable_` 開頭）填進 [`.env`](.env)。這兩個值本來就會出現在網頁裡。**secret key 和 `service_role` 不要放進 repo。**
 3. **Authentication › URL Configuration**：Site URL 填 App 的網址。
 4. 右上頭像 › **Account preferences › Access Tokens › Generate new token**，只選這個專案，權限給 **Edge Functions：Read and write**、**Database：Read and write**、**Project settings：Read only**。
-5. 這個 repo 的 **Settings › Environments › New environment**，名稱 `supabase`，**Deployment branches and tags** 只加 `main`，再 **Add environment secret**：名稱 `SUPABASE_ACCESS_TOKEN`，值貼上剛剛的權杖。
+5. 這個 repo 的 **Settings › Environments › supabase**（沒有的話新增一個同名的），**Deployment branches and tags** 改成 **Selected branches and tags**，只加 `main`，再 **Add environment secret**：名稱 `SUPABASE_ACCESS_TOKEN`，值貼上剛剛的權杖。
 6. **Actions › Deploy the server › Run workflow**。它會建立資料表、放上伺服器，再確認沒有連結的人進不去。之後改到伺服器的程式會自動部署。
 7. 在 App 的「設定 › 同步」選「第一次用」建立帳號，點確認信裡的連結，再回來登入。
 8. 帳號建好之後，到 **Authentication › Sign In / Providers** 關掉 **Allow new users to sign up**，別人就不能在這裡註冊。
