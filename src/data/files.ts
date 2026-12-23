@@ -4,7 +4,7 @@ import { KINDS, LIST, type AnyRecord } from '../core/rows.ts';
 import { getBook, save, type Change } from './store.ts';
 
 /** Puts a backup back. Records changed since then stay as they are now; the rest return. Gives how many came back. */
-export function restore(text: string): number {
+export async function restore(text: string): Promise<number> {
   const old = readBackup(text), now = getBook(), changes: Change[] = [];
   for (const kind of KINDS) {
     const have = new Map((now[LIST[kind]] as AnyRecord[]).map((r) => [r.id, r]));
@@ -13,7 +13,7 @@ export function restore(text: string): number {
       if (!mine || (mine.deleted && !r.deleted) || r.updatedAt > mine.updatedAt) changes.push({ kind, rec: r } as Change);
     }
   }
-  if (changes.length) save(changes);
+  if (changes.length) await save(changes).done;
   return changes.length;
 }
 

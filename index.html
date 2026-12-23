@@ -18,11 +18,16 @@
     <script>
       // Before the first paint, so a dark phone never flashes white.
       (() => {
-        let t = 'auto';
-        try { t = localStorage.getItem('yukue.theme') || t; } catch {}
+        let t = 'auto', look = 'kiri', ground = ['#ECEFF0', '#0F1112'];
+        try {
+          t = localStorage.getItem('yukue.theme') || t;
+          look = localStorage.getItem('yukue.look') || look;
+          ground = JSON.parse(localStorage.getItem('yukue.ground')) || ground;
+        } catch {}
         const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        document.querySelector('meta[name=theme-color]').content = dark ? '#0F1112' : '#ECEFF0';
+        document.documentElement.dataset.look = look;
+        document.querySelector('meta[name=theme-color]').content = ground[+dark];
       })();
     </script>
   </head>

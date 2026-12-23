@@ -50,7 +50,7 @@ function Piles({ months, m, onPick, turn, latest }: { months: MonthSpent[]; m: M
   return (
     <section className="panel">
       <header className="panel-head">
-        <h2>每個月</h2><span className="sub">一個圓 {yuan(unit)} 元</span>
+        <h2>每個月</h2><span className="sub">一格 {yuan(unit)} 元</span>
         <span className="turn">
           <button type="button" className="round clear" aria-label="更早的月份" onClick={() => turn(-6)}><Icon name="back" size={18} width={1.6} /></button>
           <button type="button" className="round clear" aria-label="更近的月份" disabled={latest} onClick={() => turn(6)}><Icon name="next" size={18} width={1.6} /></button>

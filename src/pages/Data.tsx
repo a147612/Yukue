@@ -42,14 +42,15 @@ export function Data() {
     if (!list?.length) return;
     try { setReady(await look([...list])); setDone(false); } catch { say('檔案讀不出來，請確認是罐頭記帳匯出的 CSV'); }
   };
-  const bring = () => {
-    const { undo } = save([...ready!.categories.map((rec) => ({ kind: 'category', rec }) as Change), ...ready!.entries.map((rec) => ({ kind: 'entry', rec }) as Change)]);
-    say(`匯入了 ${yuan(ready!.entries.length)} 筆`, undo);
+  const bring = async () => {
+    const { undo, done: saved } = save([...ready!.categories.map((rec) => ({ kind: 'category', rec }) as Change), ...ready!.entries.map((rec) => ({ kind: 'entry', rec }) as Change)]);
     setDone(true);
+    try { await saved; } catch { return; }
+    say(`匯入了 ${yuan(ready!.entries.length)} 筆`, undo);
   };
   const putBack = async (list: FileList | null) => {
     if (!list?.length) return;
-    try { const n = restore(await list[0].text()); say(n ? `放回了 ${yuan(n)} 筆` : '備份裡的都已經在這裡了'); } catch (e) { say((e as Error).message); }
+    try { const n = await restore(await list[0].text()); say(n ? `放回了 ${yuan(n)} 筆` : '備份裡的都已經在這裡了'); } catch (e) { say((e as Error).message); }
   };
   const days = ready?.entries.map((e) => e.date).sort() ?? [];
   const total = (k: Entry['kind']) => whole(sum(ready!.entries.filter((e) => e.kind === k).map((e) => e.amount)));

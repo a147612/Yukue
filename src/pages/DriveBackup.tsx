@@ -53,7 +53,7 @@ export function DriveBackup() {
   }, [email, run]);
 
   const putBack = (id: string) => act(id, async () => {
-    const n = restore(await backupText(id));
+    const n = await restore(await backupText(id));
     say(n ? `放回了 ${yuan(n)} 筆` : '這份備份裡的都已經在這裡了');
   });
 

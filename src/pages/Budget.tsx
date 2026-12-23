@@ -44,7 +44,7 @@ export function Budget() {
   );
   const daily = use.filter((u) => bucketsOf(book.categories).get(u.categoryId) === 'daily' || cats.get(u.categoryId)?.parentId);
   const list = (
-    <Panel title="各分類還剩多少" note={daily.length ? `今天走到第 ${Math.max(1, Math.ceil((dayOf(now) / daysInMonth(m)) * 10))} 個圓` : ''}>
+    <Panel title="各分類還剩多少" note={daily.length ? `今天走到第 ${Math.max(1, Math.ceil((dayOf(now) / daysInMonth(m)) * 10))} 格` : ''}>
       {daily.map((u) => <Use key={u.categoryId} u={u} cat={cats.get(u.categoryId)} up={cats.get(cats.get(u.categoryId)?.parentId ?? '')} />)}
       {!daily.length && (
         <div className="invite">

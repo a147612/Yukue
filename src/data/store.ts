@@ -20,6 +20,12 @@ const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f
 export const useBook = (): Book => useSyncExternalStore(subscribe, getBook);
 export const useReady = (): boolean => useSyncExternalStore(subscribe, isReady);
 
+/** What was just entered is on screen but could not be written down here, as when the device is full. */
+const failedSubs = new Set<() => void>();
+export function onSaveFailed(f: () => void): () => void {
+  failedSubs.add(f);
+  return () => { failedSubs.delete(f); };
+}
 /** Called after a change made on this device, never for one that sync brought. */
 export function onLocalChange(f: () => void): () => void {
   localSubs.add(f);
@@ -74,6 +80,7 @@ export function save(changes: Change[]): { undo: () => void; done: Promise<void>
   const now = changes.map(({ kind, rec }) => ({ kind, rec: { ...rec, updatedAt: at } }) as Change);
   apply(now);
   const done = write(now, 1).then(() => localSubs.forEach((f) => f()));
+  done.catch(() => failedSubs.forEach((f) => f()));
   return { done, undo: () => void save(before) };
 }
 

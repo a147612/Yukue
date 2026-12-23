@@ -13,6 +13,7 @@ import { Icon, Tick } from '../ui/Icons.tsx';
 import { dayLong, dayName, dayNear, monthLong, newestFirst, WEEK, whole, yuan } from '../ui/format.ts';
 import { calm, useDesk, useToday } from '../ui/hooks.ts';
 import { MARKS, markOf, steps } from '../ui/marks.ts';
+import { useLook } from '../ui/theme.ts';
 import { Chip, cx, LinkRow, Panel, Roll } from '../ui/parts.tsx';
 import { Tinted } from '../ui/pickers.tsx';
 import { say } from '../ui/toast.ts';
@@ -161,7 +162,7 @@ function Calendar({ book, now, perDay }: { book: Book; now: Day; perDay: number 
   }, [book.entries, m]);
   const buckets = useMemo(() => bucketsOf(book.categories), [book.categories]);
   const dailyOf = (d: Day) => sum((byDay.get(d) ?? []).filter((e) => e.kind === 'expense' && bucketOf(e, buckets) === 'daily').map(ownShare));
-  const s = steps(perDay);
+  const s = steps(perDay), marks = MARKS[useLook()];
   const first = weekday(`${m}-01`), count = daysInMonth(m);
   const weeks = Array.from({ length: Math.ceil((first + count) / 7) }, (_, w) =>
     Array.from({ length: 7 }, (_, i) => { const n = w * 7 + i - first + 1; return n >= 1 && n <= count ? dayIn(m, n) : null; }));
@@ -190,7 +191,7 @@ function Calendar({ book, now, perDay }: { book: Book; now: Day; perDay: number 
                   const spent = dailyOf(d), k = markOf(spent, s), later = d > now;
                   return (
                     <button key={i} type="button" className={cx('day', later && 'later', d === now && 'today')} aria-expanded={d === open} aria-label={`${dayName(d)}，花了 ${whole(spent)} 元`} onClick={() => setOpen(d === open ? null : d)}>
-                      <svg viewBox="-1 -1 26 26" aria-hidden="true"><path key={k} d={MARKS[k]} className={k ? 'mark' : 'mark none'} style={{ animationDelay: `${(w * 7 + i) * 14}ms` }} /></svg>
+                      <svg viewBox="-1 -1 26 26" aria-hidden="true"><path key={k} d={marks[k]} className={k ? 'mark' : 'mark none'} style={{ animationDelay: `${(w * 7 + i) * 14}ms` }} /></svg>
                       <span>{+d.slice(8)}</span>
                     </button>
                   );
@@ -201,7 +202,7 @@ function Calendar({ book, now, perDay }: { book: Book; now: Day; perDay: number 
           );
         })}
       </div>
-      <Legend s={s} />
+      <Legend s={s} marks={marks} />
     </section>
   );
 }
@@ -237,10 +238,10 @@ export function EntryRow({ e, cat, date }: { e: Entry; cat?: Category; date?: st
   );
 }
 
-const Legend = ({ s }: { s: [number, number, number] }) => (
+const Legend = ({ s, marks }: { s: [number, number, number]; marks: string[] }) => (
   <div className="legend">
     {['沒花錢', `不到 ${yuan(s[0])}`, `不到 ${yuan(s[1])}`, `不到 ${yuan(s[2])}`, '更多'].map((t, k) =>
-      <span key={k}><svg viewBox="-1 -1 26 26" aria-hidden="true"><path d={MARKS[k]} className={k ? 'mark' : 'mark none'} /></svg>{t}</span>)}
+      <span key={k}><svg viewBox="-1 -1 26 26" aria-hidden="true"><path d={marks[k]} className={k ? 'mark' : 'mark none'} /></svg>{t}</span>)}
   </div>
 );
 

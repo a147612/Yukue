@@ -26,6 +26,7 @@
     "workbox-window": "^7.4.1"
   },
   "dependencies": {
+    "@fontsource-variable/bodoni-moda": "^5.3.1",
     "@fontsource-variable/outfit": "^5.3.1",
     "@supabase/supabase-js": "^2.121.0",
     "dexie": "^4.4.7",

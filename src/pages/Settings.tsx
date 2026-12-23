@@ -5,17 +5,26 @@ import { applyUpdate, checkUpdate, useUpdateReady } from '../data/update.ts';
 import { Icon } from '../ui/Icons.tsx';
 import type { UI_PATHS } from '../ui/iconPaths.ts';
 import { LinkRow, Panel, Seg, TopBar } from '../ui/parts.tsx';
-import { setTheme, useTheme } from '../ui/theme.ts';
+import { MARKS } from '../ui/marks.ts';
+import { LOOKS, setLook, setTheme, useLook, useTheme, type Look } from '../ui/theme.ts';
 import { say } from '../ui/toast.ts';
 import { syncLine } from './Sync.tsx';
 
 const chip = (name: keyof typeof UI_PATHS) => <span className="chip"><Icon name={name} size={19} /></span>;
 
+/** A look in small: its numbers and its marks, on its own colours. */
+const Sample = ({ look }: { look: Look }) => (
+  <span className="look" data-look={look} aria-hidden="true">
+    <span className="look-num">{new Date().getDate()}</span>
+    <span className="look-marks">{[2, 1, 3, 0, 1, 4, 2, 3].map((k, i) => <svg key={i} viewBox="-1 -1 26 26"><path d={MARKS[look][k]} className={k ? 'mark' : 'mark none'} /></svg>)}</span>
+  </span>
+);
+
 export function Settings() {
-  const book = useBook(), theme = useTheme(), sync = useSync(), ready = useUpdateReady();
+  const book = useBook(), theme = useTheme(), look = useLook(), sync = useSync(), ready = useUpdateReady();
   const [looking, setLooking] = useState(false);
   const count = (xs: { deleted?: boolean }[]) => { const n = xs.filter((x) => !x.deleted).length; return n || ''; };
-  const look = async () => {
+  const seek = async () => {
     setLooking(true);
     const found = await checkUpdate().catch(() => null);
     setLooking(false);
@@ -41,9 +50,12 @@ export function Settings() {
         </Panel>
         <Panel title="外觀">
           <Seg label="外觀" options={[{ id: 'auto', name: '跟著系統' }, { id: 'light', name: '淺色' }, { id: 'dark', name: '深色' }]} value={theme} onChange={setTheme} />
+          <div className="looks" role="group" aria-label="主題">
+            {LOOKS.map((l) => <button key={l.id} type="button" aria-pressed={l.id === look} onClick={() => l.id !== look && setLook(l.id)}><Sample look={l.id} />{l.name}</button>)}
+          </div>
         </Panel>
         <Panel title="版本" note={__APP_VERSION__}>
-          <button type="button" className="add-row" disabled={looking} onClick={() => (ready ? applyUpdate() : void look())}>{ready ? '換上新版本' : looking ? '看看有沒有新的' : '檢查更新'}</button>
+          <button type="button" className="add-row" disabled={looking} onClick={() => (ready ? applyUpdate() : void seek())}>{ready ? '換上新版本' : looking ? '看看有沒有新的' : '檢查更新'}</button>
         </Panel>
       </div>
     </>
