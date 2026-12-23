@@ -1,5 +1,5 @@
 import { bigOf } from './categories.ts';
-import { addDays, dayIn, dayOf, dayRange, daysInMonth, isWeekend, monthOf } from './dates.ts';
+import { addDays, addMonths, dayIn, dayOf, dayRange, daysInMonth, isWeekend, monthIndex, monthOf } from './dates.ts';
 import { cost, sum } from './money.ts';
 import { itemOf, placer, stillDue } from './owner.ts';
 import { isOn, monthsCovered, open } from './recurring.ts';
@@ -19,6 +19,8 @@ export interface Summary {
   /** A month's share of what is paid every two months or more, such as insurance and tax. */
   reserve: number;
   travel: number;
+  /** What the travel fund held already when the month began, below zero after a trip that took more: see travelFund. */
+  travelBefore: number;
   /** What trips took this month. It is paid from the travel fund, so it is not in `spent`. */
   travelSpent: number;
   /** What is left for daily spending once the three above are taken off. */
@@ -61,6 +63,29 @@ export function weekendWeight(b: Book, now: Day): number {
   return week > 0 ? Math.max(1, Math.min(2, mean(used.filter(isWeekend)) / week)) : 1;
 }
 
+/** The travel fund carries over since this month. Before it, each month stood on its own. */
+export const FUND_SINCE: Month = '2027-01';
+
+/** One month of the travel fund: what was put in, what trips took, and what it holds after that. */
+export interface FundMonth { month: Month; put: number; spent: number; left: number }
+
+/**
+ * 旅遊基金 up to and including month m, oldest first. What is left goes on to
+ * the next month, and what a trip took beyond the fund is made up for by the
+ * months after it. It begins with the first month that has a fund.
+ */
+export function travelFund(b: Book, m: Month): FundMonth[] {
+  const place = placer(b), first = b.budgets.filter((x) => !x.deleted && x.travelFund > 0).map((x) => x.month).sort()[0] ?? m;
+  const since = first > FUND_SINCE ? first : FUND_SINCE, from = since < m ? since : m;
+  const spent = Map.groupBy(b.entries.filter((e) => !e.deleted && e.kind === 'expense' && monthOf(e.date) >= from && monthOf(e.date) <= m && place(e) === 'travel'), (e) => monthOf(e.date));
+  let left = 0;
+  return Array.from({ length: monthIndex(m) - monthIndex(from) + 1 }, (_, i) => addMonths(from, i)).map((month) => {
+    const put = budgetFor(b.budgets, month)?.travelFund ?? 0, took = sum((spent.get(month) ?? []).map(cost));
+    left = sum([left, put, -took]);
+    return { month, put, spent: took, left };
+  });
+}
+
 export function summarize(b: Book, now: Day, weekend = weekendWeight(b, now), m: Month = monthOf(now)): Summary {
   const place = placer(b);
   const target = budgetFor(b.budgets, m);
@@ -90,13 +115,12 @@ export function summarize(b: Book, now: Day, weekend = weekendWeight(b, now), m:
   const reserve = Math.round(sum(items
     .filter((r) => reserved.has(r.id) && isOn(r, m))
     .map((r) => r.amount / monthsCovered(r))));
-  const travel = target?.travelFund ?? 0;
+  const { put: travel, spent: travelSpent, left: travelLeft } = travelFund(b, m).at(-1)!;
   const plan = target?.total ?? income;
   const daily = sum([plan, -fixed, -reserve, -travel]);
 
   const everyday = entries.filter((e) => e.kind === 'expense' && place(e) === 'daily' && !reserved.has(itemOf(b, e) ?? ''));
   const spent = sum(everyday.map(cost));
-  const travelSpent = sum(entries.filter((e) => e.kind === 'expense' && place(e) === 'travel').map(cost));
   const todaySpent = sum(everyday.filter((e) => e.date === now).map(cost));
   const remain = sum([daily, -spent]);
 
@@ -108,7 +132,7 @@ export function summarize(b: Book, now: Day, weekend = weekendWeight(b, now), m:
   const pool = Math.max(0, sum([remain, todaySpent, ...later]));
   const days = rest.map((date) => ({ date, allowance: Math.floor((pool / units) * weight(date)) }));
   const todayAllowance = days[0]?.allowance ?? 0;
-  return { month: m, income, plan, fixed, reserve, travel, travelSpent, daily, spent, remain, todayAllowance, todaySpent, todayLeft: sum([todayAllowance, -todaySpent]), days };
+  return { month: m, income, plan, fixed, reserve, travel, travelBefore: sum([travelLeft, travelSpent, -travel]), travelSpent, daily, spent, remain, todayAllowance, todaySpent, todayLeft: sum([todayAllowance, -todaySpent]), days };
 }
 
 export interface CategoryUse {
@@ -131,10 +155,10 @@ function useOf(categoryId: string, limit: number, spent: number, m: Month, now: 
 
 /** Daily spending as a whole, for a budget that is one total. */
 export const dailyUse = (s: Summary, now: Day): CategoryUse => useOf('', s.daily, s.spent, s.month, now);
-/** The travel fund. Trips do not go by the days of a month, so it is never too fast, only over. */
+/** The travel fund, with what it held before. Trips do not go by the days of a month, so it is never too fast, only over. */
 export function travelUse(s: Summary, now: Day): CategoryUse {
-  const u = useOf('trip', s.travel, s.travelSpent, s.month, now);
-  return { ...u, pace: u.pace === 'over' ? 'over' : 'even' };
+  const u = useOf('trip', sum([s.travelBefore, s.travel]), s.travelSpent, s.month, now);
+  return u.left < 0 ? { ...u, used: Math.max(1.01, u.used), pace: 'over' } : { ...u, pace: 'even' };
 }
 
 /** How each category stands against its target, for categories that have one. A big one includes its small ones. */
