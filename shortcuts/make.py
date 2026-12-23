@@ -68,7 +68,8 @@ def told(prop, by):
 
 
 def holds(prop, word):
-    return {'Property': prop, 'Operator': 99, 'Removable': True, 'Values': {'String': word, 'Unit': 4}}
+    # Unlike the filters of other actions: 0 is "contains", and the value goes by the name of the property.
+    return {'Property': prop, 'Operator': 0, 'Removable': True, 'Values': {prop: word}}
 
 
 def notice(name, app=None, any_of=()):
@@ -91,8 +92,9 @@ def notice(name, app=None, any_of=()):
 # Which bank it is stays with its owner, who picks the app when adding this one.
 BANK = notice('notice bank')
 # Chats are nobody's business: only what looks like LINE Pay or a bank's own account is passed on.
-LINE = notice('notice line', {'BundleIdentifier': 'jp.naver.line', 'Name': 'LINE'},
-              [('Title', 'LINE Pay'), ('Title', '銀行'), ('Title', '信用卡')])
+LINE = notice('notice line', {'BundleIdentifier': 'jp.naver.line', 'Name': 'LINE', 'TeamIdentifier': 'VUTU7AKEUR'},
+              # The system also keeps the last word by itself, so the one that matters most comes last.
+              [('Title', '信用卡'), ('Title', '銀行'), ('Title', 'LINE Pay')])
 
 if __name__ == '__main__':
     for name, w in {'add.shortcut': ADD, 'notice-bank.shortcut': BANK, 'notice-line.shortcut': LINE}.items():

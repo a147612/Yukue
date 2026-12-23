@@ -86,9 +86,9 @@ function PhoneSteps({ token }: { token: string }) {
   const item = (id: NonNullable<typeof at>, name: string, note: string) => <LinkRow name={name} note={note} open={at === id} onClick={() => setAt(at === id ? null : id)} />;
   return (
     <>
-      <p className="note">下面三樣都貼這一個網址。它只顯示這一次，離開這頁之後還要用，就再建立一條。</p>
       <Copy text={serverUrl('phone', token)} what="貼到捷徑">複製網址</Copy>
-      {item('quick', '記一筆的捷徑', '說或打「雞肉飯 110」就記，小工具和動作按鈕都用它')}
+      <p className="note">捷徑都貼這一個網址。它只顯示這一次，離開這頁之後還要用，就再建立一條。</p>
+      {item('quick', '記一筆的捷徑', '打「雞肉飯 110」就記，小工具也用它')}
       {at === 'quick' && (
         <>
           <ol className="steps">
