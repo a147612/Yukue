@@ -20,7 +20,7 @@ export const EXPENSE_TREE: Big[] = [
   { id: 'health', name: '醫療', bucket: 'daily', small: [['visit', '看診'], ['drug', '藥品'], ['check', '健檢']] },
   { id: 'gift', name: '人情', bucket: 'daily', small: [['present', '禮物'], ['treat', '請客'], ['donate', '捐款']] },
   { id: 'trip', name: '旅遊', bucket: 'travel', small: [['ride', '交通'], ['stay', '住宿'], ['cash', '換現金'], ['ticket', '門票活動'], ['shop', '購物伴手禮'], ['eat', '吃喝'], ['net', '網路保險']] },
-  { id: 'home', name: '住家', bucket: 'fixed', small: [['rent', '房租'], ['utility', '水電瓦斯']] },
+  { id: 'home', name: '住家', bucket: 'fixed', small: [['rent', '房租'], ['utility', '水電瓦斯', 'daily']] },
   { id: 'bill', name: '帳單', bucket: 'fixed', small: [['phone', '電信'], ['insure', '保險'], ['tax', '稅']] },
   { id: 'subs', name: '訂閱', bucket: 'fixed', small: [['tool', 'AI 與工具'], ['media', '影音'], ['member', '會員']] },
   { id: 'other', name: '其他', bucket: 'daily', small: [] },

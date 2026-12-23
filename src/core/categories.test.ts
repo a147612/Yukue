@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { categoryUse, smallUse, summarize } from './budget.ts';
+import { shares } from './analyse.ts';
+import { categoryUse, summarize } from './budget.ts';
 import { bigOf, bucketsOf, categoryFor, guess, mixedNames, relevant, starterCategories } from './categories.ts';
 import { entry, sampleBook } from './fixtures.ts';
 import { suggest } from './suggest.ts';
@@ -75,8 +76,8 @@ describe('budgets with small categories', () => {
     expect(categoryUse(book(), TODAY).map((c) => [c.categoryId, c.spent])).toEqual([['food', 1000], ['food/tea', 600]]);
   });
   it('shows what a big one went to', () => {
-    expect(smallUse(book(), 'food', '2026-12')).toEqual([
-      { categoryId: 'food/tea', spent: 600, count: 1, share: 0.6 }, { categoryId: 'food/meal', spent: 200, count: 1, share: 0.2 }, { categoryId: 'food', spent: 200, count: 1, share: 0.2 }]);
+    expect(shares(book(), '2026-12', true).find((x) => x.id === 'food')?.small).toEqual([
+      { categoryId: 'food/tea', spent: 600, count: 1 }, { categoryId: 'food/meal', spent: 200, count: 1 }, { categoryId: 'food', spent: 200, count: 1 }]);
   });
   it('keeps travel out of daily spending', () => expect(summarize(book(), TODAY).spent).toBe(1999));
 });

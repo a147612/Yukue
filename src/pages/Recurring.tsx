@@ -1,15 +1,14 @@
 import { useMemo, useState } from 'react';
 import { bucketsOf } from '../core/categories.ts';
-import { dayIn, dayOf, monthOf } from '../core/dates.ts';
-import { findRecurring, type Found } from '../core/findRecurring.ts';
+import { addMonths, dayIn, dayOf, monthOf } from '../core/dates.ts';
+import { findRecurring, pairs, type Found } from '../core/findRecurring.ts';
 import { sum } from '../core/money.ts';
-import { inMonth, monthsCovered, startAfter } from '../core/recurring.ts';
-import { fold } from '../core/text.ts';
+import { inMonth, monthsCovered } from '../core/recurring.ts';
 import type { Book, Bucket, Category, Day, Recurring as Item, Rule } from '../core/types.ts';
 import { recordDue } from '../data/daily.ts';
-import { getBook, newId, save, stamp, useBook } from '../data/store.ts';
+import { newId, save, stamp, useBook } from '../data/store.ts';
 import { Icon } from '../ui/Icons.tsx';
-import { dayName, ruleText, WEEK, whole, yuan } from '../ui/format.ts';
+import { dayName, monthShort, ruleText, WEEK, whole, yuan } from '../ui/format.ts';
 import { useToday } from '../ui/hooks.ts';
 import { Chip, LinkRow, money, MoneyInput, Panel, Seg, Sheet, SureButton, TopBar } from '../ui/parts.tsx';
 import { CategoryPicker, livePayments, PayPicker } from '../ui/pickers.tsx';
@@ -17,17 +16,17 @@ import { say } from '../ui/toast.ts';
 
 export type Draft = Omit<Item, 'createdAt' | 'updatedAt'>;
 
-/** A bill or pay found in past records, as an item that goes on from the last one. */
+/** A bill or pay found in past records, as an item with the days it began and, if it has stopped, ended. */
 const fromFound = (f: Found, cats: Category[]): Draft => ({
   id: newId(), name: f.name || cats.find((c) => c.id === f.categoryId)?.name || '', kind: f.kind, amount: f.amount, categoryId: f.categoryId, paymentId: null,
-  bucket: f.kind === 'income' ? 'fixed' : bucketsOf(cats).get(f.categoryId) ?? 'fixed', rule: f.rule, mode: f.steady ? 'auto' : 'ask', start: startAfter(f.rule, f.lastSeen),
+  bucket: f.kind === 'income' ? 'fixed' : bucketsOf(cats).get(f.categoryId) ?? 'fixed', rule: f.rule, mode: f.steady ? 'auto' : 'ask', start: f.start, ...(f.stopped && { end: f.lastSeen }),
 });
 
 /** Bills and pay in the records that no item covers yet. */
 export function notYet(book: Book): Found[] {
-  const items = book.recurring.filter((r) => !r.deleted);
-  return findRecurring(book.entries.filter((e) => !e.recurringId), book.categories)
-    .filter((f) => !items.some((r) => r.categoryId === f.categoryId && (fold(r.name) === fold(f.name) || Math.abs(r.amount - f.amount) <= f.amount * 0.15)));
+  const found = findRecurring(book.entries.filter((e) => !e.recurringId), book.categories);
+  const known = pairs(book.recurring.filter((r) => !r.deleted), found);
+  return found.filter((f) => !known.has(f));
 }
 
 const MODE = { auto: '自動記', ask: '先問我' } as const;
@@ -36,26 +35,34 @@ export function Recurring() {
   const book = useBook(), now = useToday();
   const [draft, setDraft] = useState<{ d: Draft; isNew: boolean } | null>(null);
   const cats = new Map(book.categories.map((c) => [c.id, c]));
-  const items = book.recurring.filter((r) => !r.deleted && (!r.end || r.end >= now)).sort((a, b) => b.amount / monthsCovered(b) - a.amount / monthsCovered(a));
-  const found = useMemo(() => (book.entries.length ? notYet(book) : []), [book]);
-  const row = (r: Item) => <LinkRow key={r.id} icon={<Chip cat={cats.get(r.categoryId)} />} name={r.name} note={`${ruleText(r.rule)}，${MODE[r.mode]}`} value={yuan(r.amount)} onClick={() => setDraft({ d: r, isNew: false })} />;
+  const all = book.recurring.filter((r) => !r.deleted).sort((a, b) => b.amount / monthsCovered(b) - a.amount / monthsCovered(a));
+  const items = all.filter((r) => !r.end || r.end >= now), over = all.filter((r) => r.end && r.end < now).sort((a, b) => b.end!.localeCompare(a.end!));
+  const found = useMemo(() => (book.entries.length ? notYet(book) : []), [book]), going = found.filter((f) => !f.stopped), stopped = found.filter((f) => f.stopped);
+  /** 2026/3 起，2027/2 為止. A start that is only the month it was added says nothing. */
+  const span = (r: Item) => [monthOf(r.start) < addMonths(monthOf(now), -1) || r.start > now ? `${monthShort(r.start)} 起` : '', r.end && `${monthShort(r.end)} 為止`].filter(Boolean).join('，');
+  const row = (r: Item) => {
+    const ended = !!r.end && r.end < now;
+    const note = ended ? `${ruleText(r.rule)}，${monthShort(r.start)} 到 ${monthShort(r.end!)}` : [ruleText(r.rule), MODE[r.mode], span(r)].filter(Boolean).join('，');
+    return <LinkRow key={r.id} icon={<Chip cat={cats.get(r.categoryId)} />} name={r.name} note={note} value={yuan(r.amount)} onClick={() => setDraft({ d: r, isNew: false })} />;
+  };
   const add = (kind: Item['kind']) => setDraft({ isNew: true, d: { id: newId(), name: '', kind, amount: 0, categoryId: '', paymentId: livePayments(book.payments)[0]?.id ?? null, bucket: 'fixed', rule: { every: 'month', interval: 1, day: dayOf(now) }, mode: 'auto', start: '' } });
-  const addAll = () => {
+  const addAll = (list: Found[]) => {
     const at = stamp();
-    const { undo } = save(found.map((f) => ({ kind: 'recurring', rec: { ...fromFound(f, book.categories), createdAt: at, updatedAt: at } })));
+    const { undo } = save(list.map((f) => ({ kind: 'recurring', rec: { ...fromFound(f, book.categories), createdAt: at, updatedAt: at } })));
     recordDue();
-    say(`加好了 ${found.length} 項`, undo);
+    say(`加好了 ${list.length} 項`, undo);
   };
   const month = sum(items.filter((r) => r.kind === 'expense' && r.bucket === 'fixed').map((r) => r.amount / monthsCovered(r)));
-  const fromRecords = found.length > 0 && (
-    <Panel title="從紀錄裡找到的" note="看起來是固定的">
-      {found.map((f) => {
+  const foundPanel = (list: Found[], title: string, about: string) => list.length > 0 && (
+    <Panel title={title} note={about}>
+      {list.map((f) => {
         const d = fromFound(f, book.categories);
-        return <LinkRow key={`${f.categoryId}${f.name}${f.amount}`} icon={<Chip cat={cats.get(f.categoryId)} />} name={d.name} note={`${ruleText(f.rule)}，記過 ${f.times} 次`} value={`${f.steady ? '' : '約 '}${f.kind === 'income' ? '+' : ''}${whole(f.amount)}`} onClick={() => setDraft({ d, isNew: true })} />;
+        return <LinkRow key={`${f.categoryId}${f.name}${f.amount}`} icon={<Chip cat={cats.get(f.categoryId)} />} name={d.name} note={`${ruleText(f.rule)}，${monthShort(f.start)} ${f.stopped ? `到 ${monthShort(f.lastSeen)}` : '起'}，${f.times} 次`} value={`${f.steady ? '' : '約 '}${f.kind === 'income' ? '+' : ''}${whole(f.amount)}`} onClick={() => setDraft({ d, isNew: true })} />;
       })}
-      <button type="button" className="add-row" onClick={addAll}><Icon name="plus" size={18} width={1.6} />全部加進來</button>
+      <button type="button" className="add-row" onClick={() => addAll(list)}><Icon name="plus" size={18} width={1.6} />全部加進來</button>
     </Panel>
   );
+  const fromRecords = foundPanel(going, '從紀錄裡找到的', '看起來是固定的');
   return (
     <>
       <TopBar title="固定收支" />
@@ -70,20 +77,14 @@ export function Recurring() {
           <button type="button" className="add-row" onClick={() => add('income')}><Icon name="plus" size={18} width={1.6} />加一項固定收入</button>
         </Panel>
         {items.length > 0 && fromRecords}
+        {over.length > 0 && <Panel title="已經結束" note="不會再記">{over.map(row)}</Panel>}
+        {foundPanel(stopped, '以前有，已經停了', '加進來也不會再記')}
       </div>
       <Sheet open={!!draft} onClose={() => setDraft(null)} title={draft?.isNew ? '加一項' : '改這一項'}>
         {draft && <Editor key={draft.d.id} book={book} now={now} {...draft} onDone={() => setDraft(null)} />}
       </Sheet>
     </>
   );
-}
-
-/** Where a new item starts, when no day is given: this month's own day counts, unless it is already in the records. */
-function startFor(d: Draft, now: Day): Day {
-  if (d.rule.every === 'week') return now;
-  const first = `${monthOf(now)}-01`;
-  const same = getBook().entries.filter((e) => !e.deleted && e.kind === d.kind && e.date >= first && (fold(e.note) === fold(d.name) || (e.categoryId === d.categoryId && Math.abs(e.amount - d.amount) <= d.amount * 0.15)));
-  return same.length ? startAfter(d.rule, same.map((e) => e.date).sort().at(-1)!) : first;
 }
 
 function Editor({ book, now, d: first, isNew, onDone }: { book: Book; now: Day; d: Draft; isNew: boolean; onDone: () => void }) {
@@ -103,7 +104,7 @@ function Editor({ book, now, d: first, isNew, onDone }: { book: Book; now: Day; 
   const submit = () => {
     if (missing) return;
     const at = stamp(), old = book.recurring.find((r) => r.id === d.id);
-    const next = { ...d, name: d.name.trim(), amount: money(amount), start: d.start || startFor({ ...d, amount: money(amount) }, now) };
+    const next = { ...d, name: d.name.trim(), amount: money(amount), start: d.start || (rule.every === 'week' ? now : `${monthOf(now)}-01`) };
     if (!next.end) delete next.end;
     const rec: Item = { ...next, createdAt: old?.createdAt ?? at, updatedAt: at };
     // The day was moved after this month's was already recorded: the new day does not ask for it again.
@@ -138,7 +139,7 @@ function Editor({ book, now, d: first, isNew, onDone }: { book: Book; now: Day; 
       {rule.every !== 'week' && <label className="line"><span>哪一天</span><select value={rule.day} onChange={(e) => set({ rule: { ...rule, day: +e.target.value } })}>{Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i === 30 ? '月底' : `${i + 1} 日`}</option>)}</select></label>}
       <Seg label="怎麼記" options={[{ id: 'auto', name: '到了就自動記' }, { id: 'ask', name: '到了先問我' }]} value={d.mode} onChange={(mode) => set({ mode })} />
       {d.kind === 'expense' && <label className="line"><span>從哪裡扣</span><select value={d.bucket} onChange={(e) => set({ bucket: e.target.value as Bucket })}><option value="fixed">固定花費</option><option value="daily">日常</option><option value="travel">旅遊基金</option></select></label>}
-      <label className="line"><span>從哪天開始</span><input type="date" className="date" value={d.start} onChange={(e) => set({ start: e.target.value })} /></label>
+      <label className="line"><span>從哪天開始<span className="sub">以前的不會重記</span></span><input type="date" className="date" value={d.start} onChange={(e) => set({ start: e.target.value })} /></label>
       <label className="line"><span>到哪天結束<span className="sub">空著就一直記</span></span><input type="date" className="date" value={d.end ?? ''} onChange={(e) => set({ end: e.target.value || undefined })} /></label>
       {monthsCovered({ rule } as Item) > 1 && d.kind === 'expense' && money(amount) > 0 && <p className="note">每個月會先預留 {whole(money(amount) / monthsCovered({ rule } as Item))} 元，{ruleText(rule)}扣款時就不會突然少一大筆。</p>}
       {!d.start && rule.every !== 'week' && dayIn(monthOf(now), rule.day) <= now && <p className="note">這個月 {dayName(dayIn(monthOf(now), rule.day))}的如果還沒記過，會一起記下。</p>}

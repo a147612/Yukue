@@ -1,9 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { bucketOf, summarize } from '../core/budget.ts';
-import { bucketsOf } from '../core/categories.ts';
+import { summarize } from '../core/budget.ts';
 import { addDays, addMonths, dayIn, daysBetween, daysInMonth, monthOf, weekday } from '../core/dates.ts';
-import { ownShare, owedBy, sum } from '../core/money.ts';
+import { cost, sum } from '../core/money.ts';
 import { maybeSame } from '../core/notice.ts';
+import { placer } from '../core/owner.ts';
 import { due, entryFor, upcoming, type Due } from '../core/recurring.ts';
 import type { Book, Category, Day, Entry, Month } from '../core/types.ts';
 import { save, stamp, useBook, type Change } from '../data/store.ts';
@@ -23,7 +23,7 @@ export function Home() {
   const book = useBook(), now = useToday(), desk = useDesk();
   const s = useMemo(() => summarize(book, now), [book, now]);
   const left = daysBetween(now, dayIn(monthOf(now), 31)) + 1;
-  const planned = s.income > 0;
+  const planned = s.plan > 0;
   const hero = (
     <div className="hero">
       {!desk && <span className="sub">{dayLong(now)}</span>}
@@ -40,20 +40,16 @@ export function Home() {
       {planned && s.travelSpent > s.travel && <a className="hero-note" href="#/analysis">旅遊另外花了 {whole(s.travelSpent)}{s.travel > 0 && `，比旅遊基金多 ${whole(s.travelSpent - s.travel)}`}，沒從這裡扣</a>}
     </div>
   );
-  const owed = owedBy(book.entries);
-  const owedRow = owed.length > 0 && (
-    <Panel className="slim"><LinkRow href="/owed" icon={<span className="chip"><Icon name="person" size={19} /></span>} name={`${owed.map((o) => o.person).slice(0, 3).join('、')}${owed.length > 3 ? ` 等 ${owed.length} 人` : ''}還沒還`} value={yuan(sum(owed.map((o) => o.total)))} /></Panel>
-  );
   if (desk) {
     return (
       <div className="cols-3">
-        <div className="col">{hero}<Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} />{owedRow}{planned && <Split s={s} />}<Soon book={book} now={now} /></div>
+        <div className="col">{hero}<Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} />{planned && <Split s={s} />}<Soon book={book} now={now} /></div>
         <Calendar book={book} now={now} perDay={s.daily / daysInMonth(s.month)} />
         <Panel title="記一筆" className="form-panel"><EntryForm /></Panel>
       </div>
     );
   }
-  return <div className="col">{hero}<Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} />{owedRow}<Calendar book={book} now={now} perDay={s.daily / daysInMonth(s.month)} /><Soon book={book} now={now} /></div>;
+  return <div className="col">{hero}<Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} /><Calendar book={book} now={now} perDay={s.daily / daysInMonth(s.month)} /><Soon book={book} now={now} /></div>;
 }
 
 /** 先做這幾件事: what a new book still needs before 「還能花」 means anything. */
@@ -62,7 +58,7 @@ function Begin({ book }: { book: Book }) {
   const todo = [
     !any(book.entries) && { href: '/settings/data', icon: 'down' as const, name: '搬以前的紀錄進來', note: '罐頭記帳匯出的檔案可以直接用' },
     !any(book.recurring) && { href: '/settings/recurring', icon: 'repeat' as const, name: '加上固定收支', note: '薪資、房租、訂閱，會先從還能花的錢扣掉' },
-    !any(book.budgets) && { href: '/budget', icon: 'budget' as const, name: '設每個月的目標', note: '設一次，之後每個月自動延續' },
+    !any(book.budgets) && { href: '/budget', icon: 'budget' as const, name: '設每個月的目標', note: '先設一個總額就好，之後每個月自動延續' },
   ].filter((x) => x !== false);
   if (!todo.length) return null;
   return <Panel title="開始之前">{todo.map((t) => <LinkRow key={t.href} href={t.href} icon={<span className="chip"><Icon name={t.icon} size={19} /></span>} name={t.name} note={t.note} />)}</Panel>;
@@ -160,8 +156,8 @@ function Calendar({ book, now, perDay }: { book: Book; now: Day; perDay: number 
     const list = book.entries.filter((e) => !e.deleted && monthOf(e.date) === m);
     return Map.groupBy(list.sort(newestFirst), (e) => e.date);
   }, [book.entries, m]);
-  const buckets = useMemo(() => bucketsOf(book.categories), [book.categories]);
-  const dailyOf = (d: Day) => sum((byDay.get(d) ?? []).filter((e) => e.kind === 'expense' && bucketOf(e, buckets) === 'daily').map(ownShare));
+  const place = useMemo(() => placer(book), [book]);
+  const dailyOf = (d: Day) => sum((byDay.get(d) ?? []).filter((e) => e.kind === 'expense' && place(e) === 'daily').map(cost));
   const s = steps(perDay), marks = MARKS[useLook()];
   const first = weekday(`${m}-01`), count = daysInMonth(m);
   const weeks = Array.from({ length: Math.ceil((first + count) / 7) }, (_, w) =>
@@ -215,7 +211,7 @@ function Fold({ children }: { children: ReactNode }) {
 }
 
 function DayList({ day, now, list, cats }: { day: Day; now: Day; list: Entry[]; cats: Map<string, Category> }) {
-  const spent = sum(list.filter((e) => e.kind === 'expense').map(ownShare));
+  const spent = sum(list.filter((e) => e.kind === 'expense').map(cost));
   return (
     <section className="day-list" aria-label={dayName(day)}>
       <header><span>{dayLong(day)}</span><span>{whole(spent)} 元</span></header>
@@ -227,13 +223,12 @@ function DayList({ day, now, list, cats }: { day: Day; now: Day; list: Entry[]; 
 }
 
 export function EntryRow({ e, cat, date }: { e: Entry; cat?: Category; date?: string }) {
-  const lent = e.lent?.length ? `幫${e.lent.map((l) => l.person).join('、')}先付 ${yuan(sum(e.lent.map((l) => l.amount)))}` : '';
   const name = e.note || cat?.name || '沒有分類';
   return (
     <button type="button" className="entry" onClick={() => openEntry({ is: 'edit', entry: e })}>
       <Tinted cat={cat} />
-      <span className="entry-name"><span>{name}</span><span className="sub">{[date, lent || (e.note ? cat?.name : ''), !date && e.time].filter(Boolean).join('　')}</span></span>
-      <span className="entry-amt">{e.kind === 'income' ? '+' : ''}{yuan(ownShare(e))}</span>
+      <span className="entry-name"><span>{name}</span><span className="sub">{[date, e.note ? cat?.name : '', !date && e.time].filter(Boolean).join('　')}</span></span>
+      <span className="entry-amt">{e.kind === 'income' ? '+' : ''}{yuan(e.amount)}</span>
     </button>
   );
 }

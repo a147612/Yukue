@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type JSX } from 'react';
+import { tidy } from './core/tidy.ts';
 import { recordDue } from './data/daily.ts';
-import { useReady } from './data/store.ts';
+import { getBook, saveTidied, useBook, useReady } from './data/store.ts';
 import { EntrySheet } from './entry/EntrySheet.tsx';
 import { openEntry } from './entry/sheet.ts';
 import { Analysis } from './pages/Analysis.tsx';
@@ -12,7 +13,6 @@ import { Home } from './pages/Home.tsx';
 import { Instalments } from './pages/Instalments.tsx';
 import { DriveBackup } from './pages/DriveBackup.tsx';
 import { Links } from './pages/Links.tsx';
-import { Owed } from './pages/Owed.tsx';
 import { Payments } from './pages/Payments.tsx';
 import { Recurring } from './pages/Recurring.tsx';
 import { Search } from './pages/Search.tsx';
@@ -26,7 +26,7 @@ import { swap, usePath } from './ui/router.ts';
 
 const TABS = [['/', '月曆', 'home'], ['/budget', '預算', 'budget'], ['/analysis', '分析', 'analysis']] as const;
 const PAGES: Record<string, () => JSX.Element | null> = {
-  '/': Home, '/budget': Budget, '/analysis': Analysis, '/search': Search, '/owed': Owed, '/cards': Cards,
+  '/': Home, '/budget': Budget, '/analysis': Analysis, '/search': Search, '/cards': Cards,
   '/settings': Settings, '/settings/recurring': Recurring, '/settings/instalments': Instalments, '/settings/payments': Payments,
   '/settings/categories': Categories, '/settings/categories/sort': SortNames, '/settings/data': Data, '/settings/sync': Sync, '/settings/links': Links, '/settings/drive': DriveBackup,
 };
@@ -42,6 +42,9 @@ export function App() {
     document.addEventListener('visibilitychange', back);
     return () => document.removeEventListener('visibilitychange', back);
   }, []);
+  // Also after a backup was put back, or an older version of the app on another device sent something.
+  const book = useBook();
+  useEffect(() => { if (!ready) return; const changes = tidy(getBook()); if (changes.length) void saveTidied(changes); }, [ready, book]);
   // '#/add' from a shortcut on the home screen opens the form over the calendar.
   useEffect(() => { if (ready && raw === '/add') { swap('/'); openEntry({ is: 'new' }); } }, [ready, raw]);
   if (!ready) return null;

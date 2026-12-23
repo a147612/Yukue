@@ -1,8 +1,9 @@
 import { summarize } from '../core/budget.ts';
 import { categoryFor } from '../core/categories.ts';
 import { dayIn, daysBetween, monthOf } from '../core/dates.ts';
-import { ownShare, sum } from '../core/money.ts';
-import { paymentIn, readNotice, samePayment } from '../core/notice.ts';
+import { cost, sum } from '../core/money.ts';
+import { placer } from '../core/owner.ts';
+import { cardNamed, cardsOf, readNotice, samePayment } from '../core/notice.ts';
 import { readQuick } from '../core/quick.ts';
 import { due } from '../core/recurring.ts';
 import { suggest } from '../core/suggest.ts';
@@ -18,7 +19,7 @@ const money = (n: number) => Math.round(n).toLocaleString('en-US');
 /** 今天還能花多少, in one line. */
 function leftLine(d: Desk, now: Day): string {
   const s = summarize(d.book, now);
-  return s.income ? (s.todayLeft >= 0 ? `今天還能花 ${money(s.todayLeft)}` : `今天多花了 ${money(-s.todayLeft)}`) : '';
+  return s.plan ? (s.todayLeft >= 0 ? `今天還能花 ${money(s.todayLeft)}` : `今天多花了 ${money(-s.todayLeft)}`) : '';
 }
 const nameOf = (d: Desk, id: string) => d.book.categories.find((c) => c.id === id)?.name ?? '';
 
@@ -35,7 +36,8 @@ export async function fromNotice(d: Desk, input: { app?: string; title?: string;
   }
   // Apple Pay puts the shop in the line under the title.
   const shop = n.shop || (input.subtitle && !/\d{2,}/.test(input.subtitle) ? String(input.subtitle).trim() : '');
-  const paymentId = paymentIn(`${from}\n${text}`, d.book.payments), at = d.stamp();
+  // Cash sends no notifications: a message that names no card is about the first one.
+  const named = cardNamed(`${from}\n${text}`, d.book.payments), paymentId = named ?? cardsOf(d.book.payments)[0]?.id ?? null, at = d.stamp();
   const e: Entry = {
     id: `notice-${at}`, createdAt: at, updatedAt: at, kind: 'expense', date: n.date ?? now.day, time: n.time ?? now.time, amount: n.amount ?? 0,
     categoryId: categoryFor(shop, d.book.entries, d.book.categories) ?? 'other', paymentId, note: shop, source: 'notice', notice: { from, text }, check: true,
@@ -43,9 +45,8 @@ export async function fromNotice(d: Desk, input: { app?: string; title?: string;
   };
   const twin = samePayment(e, d.book.entries);
   if (twin) {
-    // The second message may know the shop, or that a wallet was used.
-    const wallet = d.book.payments.find((p) => p.id === paymentId)?.type === 'wallet';
-    const better = { ...twin, ...(!twin.note && shop && { note: shop, categoryId: e.categoryId }), ...((!twin.paymentId || wallet) && paymentId && { paymentId }) };
+    // The second message may know the shop, or which card was charged.
+    const better = { ...twin, ...(!twin.note && shop && { note: shop, categoryId: e.categoryId }), ...((named || !twin.paymentId) && paymentId && { paymentId }) };
     if (!twin.deleted && JSON.stringify(better) !== JSON.stringify(twin)) await d.save(`補上通知 ${twin.amount} 元`, [{ kind: 'entry', rec: better }]);
     return { saved: false, text: '這筆剛剛記過了' };
   }
@@ -71,7 +72,7 @@ export async function fromLine(d: Desk, line: string, now: Clock): Promise<{ sav
 
 export interface Today {
   month: number; day: number; weekday: number;
-  /** Whether there is an income to go by. Without one `left` is what was spent. */
+  /** Whether there is a total or an income to go by. Without one `left` is what was spent. */
   planned: boolean;
   left: number; today: number; daysLeft: number; spent: number;
   /** What was spent on each day of the month so far. */
@@ -82,14 +83,14 @@ export interface Today {
 /** What the widget shows. */
 export function todayFor(d: Desk, now: Day): Today {
   const s = summarize(d.book, now), m = monthOf(now), n = +now.slice(8);
-  const days = Array<number>(n).fill(0), fixed = new Map(d.book.categories.map((c) => [c.id, c.bucket ?? d.book.categories.find((p) => p.id === c.parentId)?.bucket ?? 'daily']));
+  const days = Array<number>(n).fill(0), place = placer(d.book);
   for (const e of d.book.entries) {
-    if (e.deleted || e.kind !== 'expense' || monthOf(e.date) !== m || e.date > now || (e.bucket ?? fixed.get(e.categoryId)) !== 'daily') continue;
-    days[+e.date.slice(8) - 1] = sum([days[+e.date.slice(8) - 1], ownShare(e)]);
+    if (e.deleted || e.kind !== 'expense' || monthOf(e.date) !== m || e.date > now || place(e) !== 'daily') continue;
+    days[+e.date.slice(8) - 1] = sum([days[+e.date.slice(8) - 1], cost(e)]);
   }
   return {
-    month: +m.slice(5), day: n, weekday: new Date(`${now}T00:00Z`).getUTCDay(), planned: s.income > 0,
-    left: Math.round(s.income > 0 ? s.remain : s.spent), today: Math.round(s.todayLeft), daysLeft: daysBetween(now, dayIn(m, 31)) + 1, spent: Math.round(s.spent), days: days.map(Math.round),
+    month: +m.slice(5), day: n, weekday: new Date(`${now}T00:00Z`).getUTCDay(), planned: s.plan > 0,
+    left: Math.round(s.plan > 0 ? s.remain : s.spent), today: Math.round(s.todayLeft), daysLeft: daysBetween(now, dayIn(m, 31)) + 1, spent: Math.round(s.spent), days: days.map(Math.round),
     waiting: due(d.book.recurring, d.book.entries, now).ask.length + d.book.entries.filter((e) => e.check && !e.deleted).length,
   };
 }

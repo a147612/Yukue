@@ -1,5 +1,6 @@
 import { addDays, dayIn, dayRange, daysBetween, monthIndex, monthOf, weekday, addMonths } from './dates.ts';
-import type { Day, Entry, Month, Recurring, Rule } from './types.ts';
+import { fold } from './text.ts';
+import type { Day, Entry, Month, Recurring } from './types.ts';
 
 /** The days an item falls on between a and b, both included. Skipped days are left in. */
 export function occurrences(r: Recurring, a: Day, b: Day): Day[] {
@@ -25,19 +26,27 @@ export function monthsCovered(r: Recurring): number {
   return r.rule.every === 'month' ? r.rule.interval : 1;
 }
 
-/**
- * Where an item has to start so that the payment on `last` is not asked for
- * again. A bill is seldom paid on its very day, so `last` stands for the due
- * day nearest to it, and the item goes on from the one after that.
- */
-export function startAfter(rule: Rule, last: Day): Day {
-  if (rule.every === 'week') return addDays(last, 1);
-  if (rule.every === 'year') {
-    const near = [-1, 0, 1].map((n) => dayIn(`${+last.slice(0, 4) + n}-${String(rule.month).padStart(2, '0')}`, rule.day)).sort((a, b) => Math.abs(daysBetween(a, last)) - Math.abs(daysBetween(b, last)))[0];
-    return `${addMonths(monthOf(near), 1)}-01`;
-  }
-  const near = [-1, 0, 1].map((n) => dayIn(addMonths(monthOf(last), n), rule.day)).sort((a, b) => Math.abs(daysBetween(a, last)) - Math.abs(daysBetween(b, last)))[0];
-  return `${addMonths(monthOf(near), rule.interval)}-01`;
+/** Whether an item takes anything from month m. For what comes less often than monthly, saving up begins one round before the first payment. */
+export const isOn = (r: Recurring, m: Month): boolean =>
+  !r.deleted && monthIndex(monthOf(r.start)) - monthsCovered(r) < monthIndex(m) && (!r.end || monthOf(r.end) >= m);
+
+/** What a payment looks like that no item made. */
+type Bill = Pick<Recurring, 'kind' | 'name' | 'categoryId' | 'amount'>;
+/** Whether a record paid this bill: it has its name, or no name but the category and about the sum. */
+export function isPayment(e: Entry, r: Bill): boolean {
+  if (e.kind !== r.kind || e.recurringId || e.deleted) return false;
+  const name = fold(e.note);
+  return name ? name === fold(r.name) : e.categoryId === r.categoryId && Math.abs(e.amount - r.amount) <= r.amount * 0.5;
+}
+
+/** The due day that a payment was for. Bills are paid late more often than early, so a day early counts as two. */
+export function dueFor({ rule, start }: Pick<Recurring, 'rule' | 'start'>, paid: Day): Day {
+  if (rule.every === 'week') return paid;
+  const round = rule.every === 'year' ? 12 : rule.interval, first = rule.every === 'year' ? rule.month - 1 : monthIndex(monthOf(start));
+  const at = monthIndex(monthOf(paid)), off = (((at - first) % round) + round) % round;
+  return [-off - round, -off, round - off, 2 * round - off].map((n) => dayIn(addMonths(monthOf(paid), n), rule.day))
+    .map((d) => { const late = daysBetween(d, paid); return { d, far: late >= 0 ? late : -2 * late }; })
+    .reduce((x, y) => (y.far < x.far ? y : x)).d;
 }
 
 export interface Due {
@@ -47,19 +56,28 @@ export interface Due {
 
 const key = (id: string, d: Day) => `${id} ${d}`;
 
+/** An item is written down from the month it was added: earlier days are in the records already, or were never asked for. */
+const TAIPEI = 8 * 3_600_000;
+const added = (r: Recurring): Day => `${new Date(r.createdAt + TAIPEI).toISOString().slice(0, 7)}-01`;
+
 /**
- * What has come due up to today and is not in the book yet, oldest first.
- * `record` can be written at once; `ask` waits for a yes. A deleted entry
- * still counts as answered, so deleting one does not bring it back.
+ * The days between a and b that are not in the book yet. A deleted entry still
+ * counts as answered, so deleting one does not bring it back, and so does a
+ * payment that was typed in or imported.
  */
-export function due(items: Recurring[], entries: Entry[], now: Day, lookBack = 62): { record: Due[]; ask: Due[] } {
+export function open(items: Recurring[], entries: Entry[], a: Day, b: Day): Due[] {
   const have = new Set(entries.filter((e) => e.recurringId && e.occurrence).map((e) => key(e.recurringId!, e.occurrence!)));
-  const all = items
-    .filter((r) => !r.deleted)
-    .flatMap((item) => occurrences(item, addDays(now, -lookBack), now)
-      .filter((d) => !have.has(key(item.id, d)) && !item.skipped?.includes(d))
-      .map((date) => ({ item, date })))
-    .sort((x, y) => x.date.localeCompare(y.date));
+  const near = entries.filter((e) => e.date >= addDays(a, -45) && e.date <= addDays(b, 45));
+  return items.filter((r) => !r.deleted).flatMap((item) => {
+    const days = occurrences(item, a > added(item) ? a : added(item), b).filter((d) => !have.has(key(item.id, d)) && !item.skipped?.includes(d));
+    const paid = new Set(days.length && item.rule.every !== 'week' ? near.filter((e) => isPayment(e, item)).map((e) => dueFor(item, e.date)) : []);
+    return days.filter((d) => !paid.has(d)).map((date) => ({ item, date }));
+  });
+}
+
+/** What has come due up to today, oldest first. `record` can be written at once; `ask` waits for a yes. */
+export function due(items: Recurring[], entries: Entry[], now: Day, lookBack = 62): { record: Due[]; ask: Due[] } {
+  const all = open(items, entries, addDays(now, -lookBack), now).sort((x, y) => x.date.localeCompare(y.date));
   return { record: all.filter((d) => d.item.mode === 'auto'), ask: all.filter((d) => d.item.mode === 'ask') };
 }
 

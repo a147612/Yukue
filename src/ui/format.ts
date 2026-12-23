@@ -8,6 +8,8 @@ export const WEEK = [...'日一二三四五六'];
 export const monthName = (m: Month): string => `${+m.slice(5, 7)} 月`;
 /** With the year, when it is not this year. */
 export const monthLong = (m: Month, now: Day): string => (m.slice(0, 4) === now.slice(0, 4) ? monthName(m) : `${m.slice(0, 4)} 年 ${monthName(m)}`);
+/** 2026/3, for the span of a bill. */
+export const monthShort = (d: Day): string => `${d.slice(0, 4)}/${+d.slice(5, 7)}`;
 export const dayName = (d: Day): string => `${+d.slice(5, 7)} 月 ${dayOf(d)} 日`;
 export const dayLong = (d: Day): string => `${dayName(d)}，星期${WEEK[weekday(d)]}`;
 

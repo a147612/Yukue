@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { bigOf } from '../core/categories.ts';
-import { ownShare, sum } from '../core/money.ts';
+import { cost, sum } from '../core/money.ts';
 import { fold } from '../core/text.ts';
 import type { Book, Bucket, Category, Entry } from '../core/types.ts';
 import { newId, save, stamp, useBook, type Change } from '../data/store.ts';
@@ -97,7 +97,7 @@ function unsorted(book: Book): Loose[] {
   const big = bigOf(book.categories), split = new Set(book.categories.filter((c) => !c.deleted && c.parentId).map((c) => c.parentId!));
   const list = book.entries.filter((e) => !e.deleted && e.kind === 'expense' && split.has(e.categoryId) && big.get(e.categoryId) === e.categoryId);
   return [...Map.groupBy(list, (e) => `${e.categoryId} ${fold(e.note)}`)]
-    .map(([key, xs]) => ({ key, note: xs[0].note.trim(), big: xs[0].categoryId, list: xs, total: sum(xs.map(ownShare)) }))
+    .map(([key, xs]) => ({ key, note: xs[0].note.trim(), big: xs[0].categoryId, list: xs, total: sum(xs.map(cost)) }))
     .sort((a, b) => b.list.length - a.list.length || b.total - a.total);
 }
 

@@ -15,7 +15,7 @@ const onDisk = (id: string) => db.entry.get(id);
 
 describe('rows on the server', () => {
   it('turns a record into a row and back', () => {
-    const rec = make({ updatedAt: 1700, note: '拿鐵', lent: [{ person: '甲', amount: 40 }] });
+    const rec = make({ updatedAt: 1700, note: '拿鐵', foreign: { currency: 'JPY', amount: 500 } });
     const row = toRow('u1', 'entry', { ...rec, dirty: 1 });
     expect(row).toMatchObject({ user_id: 'u1', kind: 'entry', id: 'e1', updated_at: 1700, deleted: false });
     expect(row.data).not.toHaveProperty('dirty');

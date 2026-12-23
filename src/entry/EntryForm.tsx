@@ -1,16 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
 import { bucketsOf, categoryFor, learned, relevant } from '../core/categories.ts';
 import { today } from '../core/dates.ts';
-import { sum } from '../core/money.ts';
 import { entryFor, type Due } from '../core/recurring.ts';
 import { suggest } from '../core/suggest.ts';
 import { fold } from '../core/text.ts';
-import type { Day, Entry, Lent } from '../core/types.ts';
+import type { Day, Entry } from '../core/types.ts';
 import { getBook, newId, save, stamp, useBook } from '../data/store.ts';
 import { Icon, Tick } from '../ui/Icons.tsx';
 import { clock, dayNear, yuan } from '../ui/format.ts';
 import { calm } from '../ui/hooks.ts';
-import { cleanMoney, cx, group, money, MoneyInput, Seg, SureButton, Switch } from '../ui/parts.tsx';
+import { cleanMoney, cx, group, money, MoneyInput, Seg, SureButton } from '../ui/parts.tsx';
 import { CategoryPicker, livePayments, PayPicker } from '../ui/pickers.tsx';
 import { say } from '../ui/toast.ts';
 
@@ -26,7 +25,6 @@ interface Draft {
   time: string;
   /** The clock was set by hand. An entry for another day has no time otherwise. */
   timed: boolean;
-  lent: { person: string; amount: string; returnedOn?: Day }[];
 }
 
 const LAST_PAY = 'yukue.pay';
@@ -35,10 +33,10 @@ const lastPayment = (): string | null => {
   return (ps.find((p) => p.id === last) ?? ps[0])?.id ?? null;
 };
 const blank = (date: Day = today()): Draft =>
-  ({ kind: 'expense', amount: '', note: '', categoryId: null, picked: false, paymentId: lastPayment(), date, time: clock(), timed: false, lent: [] });
+  ({ kind: 'expense', amount: '', note: '', categoryId: null, picked: false, paymentId: lastPayment(), date, time: clock(), timed: false });
 const from = (e: Entry): Draft => ({
   kind: e.kind, amount: String(e.amount), note: e.note, categoryId: e.categoryId, picked: true, paymentId: e.paymentId, date: e.date,
-  time: e.time ?? '', timed: !!e.time, lent: (e.lent ?? []).map((l) => ({ ...l, amount: String(l.amount) })),
+  time: e.time ?? '', timed: !!e.time,
 });
 
 /** 記一筆. The same form writes a new entry, changes one, and looks over a planned one. */
@@ -69,9 +67,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
   const press = (k: string) => set({ amount: k === '⌫' ? d.amount.slice(0, -1) : cleanMoney(d.amount + k) });
 
   const amount = money(d.amount);
-  const lent: Lent[] = d.lent.filter((l) => l.person.trim() && money(l.amount) > 0).map((l) => ({ person: l.person.trim(), amount: money(l.amount), ...(l.returnedOn && { returnedOn: l.returnedOn }) }));
-  const lentOver = sum(lent.map((l) => l.amount)) > amount;
-  const missing = amount <= 0 ? '輸入金額' : !d.categoryId ? '選一個分類' : d.lent.length > lent.length ? '填好誰要還多少' : lentOver ? '要還的比付的多' : null;
+  const missing = amount <= 0 ? '輸入金額' : !d.categoryId ? '選一個分類' : null;
 
   const submit = () => {
     if (missing || busy.current) return;
@@ -81,7 +77,6 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
     const rec: Entry = { ...base, kind: d.kind, date: d.date, amount, note: d.note.trim(), categoryId: d.categoryId!, paymentId: expense ? d.paymentId : null };
     const time = d.timed || d.date === now ? d.time : '';
     if (time) rec.time = time; else delete rec.time;
-    if (lent.length && expense) rec.lent = lent; else delete rec.lent;
     delete rec.check;
     // A bucket set for the old category would hold the entry in the wrong place.
     if (entry?.bucket && !entry.recurringId && entry.categoryId !== rec.categoryId) delete rec.bucket;
@@ -104,11 +99,8 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
     say(`刪掉了 ${entry!.note || '這筆'}`, undo);
   };
 
-  const people = useMemo(() => [...new Set(book.entries.toSorted((a, b) => b.updatedAt - a.updatedAt).flatMap((e) => (e.deleted ? [] : e.lent ?? []).map((l) => l.person)))].slice(0, 6), [book.entries]);
-  const setLent = (i: number, more: Partial<Draft['lent'][number]>) => set({ lent: d.lent.map((l, n) => (n === i ? { ...l, ...more } : l)) });
-
   return (
-    <form className="entry-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+    <form className="entry-form" data-draft={(!entry && !due && (d.amount || d.note)) || undefined} onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <div className="entry-top">
         <Seg label="支出或收入" options={[{ id: 'expense', name: '支出' }, { id: 'income', name: '收入' }]} value={d.kind} onChange={(kind) => set({ kind, categoryId: null, picked: false })} />
         <span className="when">
@@ -117,10 +109,10 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
         </span>
       </div>
       <div className="amount">
-        <span className="sub">元</span>
         {keypad
           ? <output aria-label="金額" className={cx(!d.amount && 'empty')}><span key={d.amount}>{group(d.amount) || '0'}</span></output>
           : <MoneyInput label="金額" placeholder="0" value={d.amount} onChange={(v) => set({ amount: v })} />}
+        <span className="sub">元</span>
       </div>
       <input className="field" aria-label={expense ? '花在哪裡' : '從哪裡來'} placeholder={expense ? '花在哪裡？' : '從哪裡來？'} value={d.note} onChange={(e) => rename(e.target.value)} enterKeyHint="done" autoComplete="off" />
       {ideas.length > 0 && (
@@ -134,26 +126,6 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
       )}
       <CategoryPicker cats={book.categories} kind={d.kind} value={d.categoryId} onChange={(categoryId) => set({ categoryId, picked: true })} />
       {expense && <PayPicker payments={book.payments} value={d.paymentId} onChange={(paymentId) => set({ paymentId })} />}
-      {expense && (
-        <div className="lend">
-          <Switch on={d.lent.length > 0} onChange={(on) => set({ lent: on ? [{ person: '', amount: d.amount }] : [] })}>有幫別人先付</Switch>
-          {d.lent.map((l, i) => (
-            <div key={i} className="lend-row">
-              <input className="field" aria-label="誰要還" placeholder="誰要還？" list="people" value={l.person} onChange={(e) => setLent(i, { person: e.target.value })} autoComplete="off" />
-              <MoneyInput label="要還多少" placeholder="多少" className="field" value={l.amount} onChange={(v) => setLent(i, { amount: v })} />
-              <button type="button" className="round clear" aria-label="拿掉這個人" onClick={() => set({ lent: d.lent.filter((_, n) => n !== i) })}><Icon name="close" size={16} /></button>
-            </div>
-          ))}
-          {d.lent.length > 0 && (
-            <div className="scroll-row">
-              {people.filter((p) => !d.lent.some((l) => l.person === p)).map((p) => <button key={p} type="button" className="pill" onClick={() => setLent(Math.max(0, d.lent.findIndex((l) => !l.person)), { person: p })}>{p}</button>)}
-              <button type="button" className="pill" onClick={() => set({ lent: d.lent.map((l) => ({ ...l, amount: String(Math.round(amount / (d.lent.length + 1))) })) })}>平分</button>
-              <button type="button" className="pill" onClick={() => set({ lent: [...d.lent, { person: '', amount: '' }] })}>再加一個人</button>
-            </div>
-          )}
-          <datalist id="people">{people.map((p) => <option key={p} value={p} />)}</datalist>
-        </div>
-      )}
       {keypad && (
         <div className="keys">
           {[...'123456789', '00', '0'].map((k) => <button key={k} type="button" onClick={() => press(k)}>{k}</button>)}

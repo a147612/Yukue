@@ -1,10 +1,13 @@
 import { byPayment, compare, often, spentByMonth } from '../core/analyse.ts';
-import { bucketOf, budgetFor, categoryUse, summarize } from '../core/budget.ts';
+import { budgetFor, categoryUse, summarize } from '../core/budget.ts';
 import { bigOf, bucketsOf, categoryFor } from '../core/categories.ts';
 import { addMonths, dayIn, monthOf, weekday } from '../core/dates.ts';
 import { amounts, numberIn } from '../core/instalments.ts';
-import { ownShare, owedBy, sum } from '../core/money.ts';
-import { due, startAfter } from '../core/recurring.ts';
+import { cost, sum } from '../core/money.ts';
+import { cardsOf } from '../core/notice.ts';
+import { placer } from '../core/owner.ts';
+import { BY_CARD } from '../core/quick.ts';
+import { due } from '../core/recurring.ts';
 import type { Change } from '../core/rows.ts';
 import { fold } from '../core/text.ts';
 import type { Bucket, Budget, Category, Day, Entry, Instalment, Month, Payment, Recurring, Rule } from '../core/types.ts';
@@ -46,7 +49,7 @@ function category(d: Desk, v: unknown, kind?: Category['kind']): Category {
 const ways = (d: Desk) => live(d.book.payments).sort((a, b) => a.sortOrder - b.sortOrder);
 function payment(d: Desk, v: unknown): string | null {
   if (v === null || v === undefined || v === '' || v === 'none') return null;
-  const p = ways(d).find((x) => x.id === v || fold(x.name) === fold(String(v)));
+  const p = ways(d).find((x) => x.id === v || fold(x.name) === fold(String(v))) ?? (BY_CARD.test(String(v)) ? cardsOf(d.book.payments)[0] : undefined);
   if (!p) throw new Wrong(`No way to pay "${String(v)}". There are: ${ways(d).map((x) => x.name).join(', ')}`);
   return p.id;
 }
@@ -54,7 +57,6 @@ const payName = (d: Desk, id: string | null) => (id && d.book.payments.find((p) 
 
 function line(d: Desk, e: Entry): string {
   const more = [
-    e.lent?.length && `幫別人付 ${e.lent.map((l) => `${l.person} ${money(l.amount)}${l.returnedOn ? '（已還）' : ''}`).join('、')}`,
     e.foreign && `${e.foreign.currency} ${money(e.foreign.amount)}`, e.check && '通知記的，還沒確認', e.recurringId && '固定收支',
   ].filter(Boolean);
   return `${e.date}${e.time ? ` ${e.time}` : ''} ${e.kind === 'income' ? '+' : ''}${money(e.amount)} ${e.note || '（沒有名字）'} [${path(d, e.categoryId)}, ${payName(d, e.paymentId)}${more.length ? `, ${more.join(', ')}` : ''}] id ${e.id}`;
@@ -62,21 +64,16 @@ function line(d: Desk, e: Entry): string {
 const newest = (a: Entry, b: Entry) => (b.date + (b.time ?? '')).localeCompare(a.date + (a.time ?? '')) || b.createdAt - a.createdAt;
 const ruleLine = (r: Rule) => (r.every === 'week' ? `每週${r.weekdays.map((n) => '日一二三四五六'[n]).join('')}` : r.every === 'year' ? `每年 ${r.month}/${r.day}` : `每 ${r.interval} 個月 ${r.day} 日`);
 
-function lentFrom(v: unknown): Entry['lent'] {
-  if (!Array.isArray(v)) throw new Wrong('lent must be a list of { person, amount, returned_on? }');
-  return (v as Json[]).map((l) => ({ person: text(l.person, 'person'), amount: amountOf(l.amount), ...(l.returned_on ? { returnedOn: dayOr(l.returned_on, '') } : {}) }));
-}
 function clockOf(v: unknown): string { if (typeof v !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new Wrong('time must look like 18:30'); return v; }
 
 const FIELDS: Json = {
   date: { type: 'string', description: 'YYYY-MM-DD. Default: today in Taiwan.' },
   time: { type: 'string', description: 'HH:mm, if known.' },
   kind: { type: 'string', enum: ['expense', 'income'], description: 'Default: expense.' },
-  amount: { type: 'number', description: '台幣元, always positive.' },
+  amount: { type: 'number', description: '台幣元, always positive. What the user themselves spent.' },
   name: { type: 'string', description: 'What it was: a dish, a shop, a bill.' },
   category: { type: 'string', description: 'Small category as 「餐飲/手搖飲」 or its id. For a new entry, leave it out to use what this name was given last time.' },
-  payment: { type: ['string', 'null'], description: 'Name of a way to pay, or null when not known.' },
-  lent: { type: 'array', description: 'Parts paid for someone else: they owe it back, and it is not counted as own spending. Replaces the whole list.', items: { type: 'object', properties: { person: { type: 'string' }, amount: { type: 'number' }, returned_on: { type: 'string', description: 'Day it was paid back.' } }, required: ['person', 'amount'] } },
+  payment: { type: ['string', 'null'], description: '現金 or the name of a credit card, or null when not known. LINE Pay and Apple Pay are the credit card.' },
   bucket: { type: ['string', 'null'], enum: ['fixed', 'daily', 'travel', null], description: 'Only to count this one entry elsewhere than its category does.' },
 };
 const read = { readOnlyHint: true, openWorldHint: false }, write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, harsh = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
@@ -86,11 +83,11 @@ const list = (v: unknown, what: string, max = 200): Json[] => { if (!Array.isArr
 export const TOOLS: Tool[] = [
   {
     name: 'overview', title: '看這個月', annotations: read,
-    description: 'How a month stands: income, fixed costs, what is put aside, what is left to spend (this month and today), each category against its target, items waiting for an answer, and who still owes money. Start here for questions such as 「這個月還能花多少」.',
+    description: 'How a month stands: the total set for it, income, fixed costs, what is put aside, what is left to spend (this month and today), each category against its target, and items waiting for an answer. Start here for questions such as 「這個月還能花多少」.',
     inputSchema: obj({ month: { type: 'string', description: 'YYYY-MM. Default: this month.' } }),
     run(d, a, now) {
       const m = monthOr(a.month, monthOf(now.day)), current = m === monthOf(now.day), s = summarize(d.book, now.day, undefined, m), out: string[] = [];
-      out.push(`${m}: 收入 ${money(s.income)}, 固定花費 ${money(s.fixed)}, 年繳預留 ${money(s.reserve)}, 旅遊基金 ${money(s.travel)}, 日常可花 ${money(s.daily)}, 日常花了 ${money(s.spent)}, 還能花 ${money(s.remain)}.`);
+      out.push(`${m}: ${budgetFor(d.book.budgets, m)?.total ? `每月總額 ${money(s.plan)}, ` : ''}收入 ${money(s.income)}, 固定花費 ${money(s.fixed)}, 年繳預留 ${money(s.reserve)}, 旅遊基金 ${money(s.travel)}, 日常可花 ${money(s.daily)}, 日常花了 ${money(s.spent)}, 還能花 ${money(s.remain)}.`);
       if (s.travelSpent) out.push(`旅遊花了 ${money(s.travelSpent)} (not taken off 還能花).`);
       if (current) out.push(`今天 (${now.day}) 還能花 ${money(s.todayLeft)}, 今天花了 ${money(s.todaySpent)}.`);
       const use = categoryUse(d.book, now.day, m);
@@ -99,8 +96,6 @@ export const TOOLS: Tool[] = [
         const asks = due(d.book.recurring, d.book.entries, now.day).ask, checks = live(d.book.entries).filter((e) => e.check);
         if (asks.length) out.push(`Planned items waiting for an answer in the app: ${asks.map((x) => `${x.item.name} ${x.date}`).join(', ')}`);
         if (checks.length) out.push(`From notifications, not looked at yet:\n${checks.map((e) => `- ${line(d, e)}`).join('\n')}`);
-        const owed = owedBy(d.book.entries);
-        if (owed.length) out.push(`還沒還: ${owed.map((o) => `${o.person} ${money(o.total)}`).join(', ')}`);
       }
       return out.join('\n');
     },
@@ -119,7 +114,7 @@ export const TOOLS: Tool[] = [
       const all = live(d.book.entries).filter((e) => e.date >= from && e.date <= to && (!want || fold(e.note).includes(want)) && (!cat || e.categoryId === cat || big.get(e.categoryId) === cat)
         && (pay === undefined || e.paymentId === pay) && (!a.kind || e.kind === a.kind) && (a.min_amount === undefined || e.amount >= Number(a.min_amount)) && (a.max_amount === undefined || e.amount <= Number(a.max_amount)) && (!a.not_sorted || bigs.has(e.categoryId)));
       const shown = all.sort(newest).slice(0, Math.min(500, Number(a.limit ?? 50)));
-      const spent = sum(all.filter((e) => e.kind === 'expense').map(ownShare)), got = sum(all.filter((e) => e.kind === 'income').map((e) => e.amount));
+      const spent = sum(all.filter((e) => e.kind === 'expense').map(cost)), got = sum(all.filter((e) => e.kind === 'income').map((e) => e.amount));
       return [`${all.length} entries${shown.length < all.length ? ` (newest ${shown.length} shown)` : ''}, 支出 ${money(spent)}, 收入 ${money(got)}`, ...shown.map((e) => `- ${line(d, e)}`)].join('\n');
     },
   },
@@ -134,7 +129,7 @@ export const TOOLS: Tool[] = [
         const known = kind === 'expense' ? categoryFor(name, d.book.entries, d.book.categories) : null;
         const categoryId = x.category ? category(d, x.category, kind).id : known ?? (kind === 'income' ? 'in' : 'other');
         return { id: `claude-${at}-${i}`, createdAt: at, updatedAt: at, kind, date: dayOr(x.date, now.day), ...(x.time ? { time: clockOf(x.time) } : {}), amount: amountOf(x.amount), categoryId, paymentId: payment(d, x.payment), note: name, source: 'claude',
-          ...(x.lent ? { lent: lentFrom(x.lent) } : {}), ...(x.bucket ? { bucket: x.bucket as Bucket } : {}) };
+          ...(x.bucket ? { bucket: x.bucket as Bucket } : {}) };
       });
       await d.save(`記了 ${recs.length} 筆`, recs.map((rec) => ({ kind: 'entry', rec })));
       return `Recorded ${recs.length}:\n${recs.map((e) => `- ${line(d, e)}`).join('\n')}`;
@@ -153,7 +148,7 @@ export const TOOLS: Tool[] = [
         const nextBucket = x.bucket === undefined ? bucket : (x.bucket as Bucket | null) ?? undefined;
         return { ...rest, kind, ...(check && !x.checked && { check }), ...(nextBucket && { bucket: nextBucket }),
           ...(x.date !== undefined && { date: dayOr(x.date, e.date) }), ...(x.time !== undefined && { time: clockOf(x.time) }), ...(x.amount !== undefined && { amount: amountOf(x.amount) }), ...(x.name !== undefined && { note: String(x.name).trim() }),
-          ...(x.category !== undefined && { categoryId: category(d, x.category, kind).id }), ...(x.payment !== undefined && { paymentId: payment(d, x.payment) }), ...(x.lent !== undefined && { lent: lentFrom(x.lent) }) };
+          ...(x.category !== undefined && { categoryId: category(d, x.category, kind).id }), ...(x.payment !== undefined && { paymentId: payment(d, x.payment) }) };
       });
       await d.save(`改了 ${recs.length} 筆`, recs.map((rec) => ({ kind: 'entry', rec })));
       return `Changed ${recs.length}:\n${recs.slice(0, 50).map((e) => `- ${line(d, e)}`).join('\n')}`;
@@ -164,10 +159,10 @@ export const TOOLS: Tool[] = [
     description: 'Give every expense with exactly this name one category, or rename them all, or both. New entries with that name follow. Trips are left out unless trips is true.',
     inputSchema: obj({ name: { type: 'string' }, category: { type: 'string' }, new_name: { type: 'string' }, trips: { type: 'boolean' } }, ['name']),
     async run(d, a) {
-      const want = fold(text(a.name, 'name')), buckets = bucketsOf(d.book.categories);
+      const want = fold(text(a.name, 'name')), place = placer(d.book);
       if (!a.category && !a.new_name) throw new Wrong('Give a category or a new_name');
       const cat = a.category ? category(d, a.category, 'expense').id : null;
-      const recs = live(d.book.entries).filter((e) => e.kind === 'expense' && fold(e.note) === want && (a.trips || bucketOf(e, buckets) !== 'travel')).map((e) => ({ ...e, ...(cat && { categoryId: cat }), ...(a.new_name ? { note: String(a.new_name).trim() } : {}) }));
+      const recs = live(d.book.entries).filter((e) => e.kind === 'expense' && fold(e.note) === want && (a.trips || place(e) !== 'travel')).map((e) => ({ ...e, ...(cat && { categoryId: cat }), ...(a.new_name ? { note: String(a.new_name).trim() } : {}) }));
       if (!recs.length) return `No expense is named "${String(a.name)}".`;
       await d.save(`整理「${String(a.name)}」${recs.length} 筆`, recs.map((rec) => ({ kind: 'entry', rec })));
       return `Changed ${recs.length} entries named ${String(a.name)}${cat ? ` to ${path(d, cat)}` : ''}${a.new_name ? `, renamed to ${String(a.new_name)}` : ''}.`;
@@ -185,18 +180,18 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'analyse', title: '分析', annotations: read,
-    description: 'Totals over any span of days, grouped as asked: own spending, without what others owe. For a month as a whole it also says how it compares with the three before.',
+    description: 'Totals over any span of days, grouped as asked. For a month as a whole it also says how it compares with the three before.',
     inputSchema: obj({ from: { type: 'string', description: 'YYYY-MM-DD. Default: six months back.' }, to: { type: 'string', description: 'Default: today.' }, by: { type: 'string', enum: ['month', 'category', 'small_category', 'name', 'payment', 'weekday', 'bucket'], description: 'Default: month. bucket is 固定, 日常 or 旅遊.' }, category: { type: 'string', description: 'Only this category.' }, kind: { type: 'string', enum: ['expense', 'income'] }, limit: { type: 'integer', minimum: 1, maximum: 200 } }),
     run(d, a, now) {
       const m = monthOf(now.day), from = dayOr(a.from, `${addMonths(m, -5)}-01`), to = dayOr(a.to, now.day), kind = a.kind === 'income' ? 'income' : 'expense', by = String(a.by ?? 'month');
-      const big = bigOf(d.book.categories), buckets = bucketsOf(d.book.categories), cat = a.category ? category(d, a.category).id : null;
+      const big = bigOf(d.book.categories), place = placer(d.book), cat = a.category ? category(d, a.category).id : null;
       const rows = live(d.book.entries).filter((e) => e.kind === kind && e.date >= from && e.date <= to && (!cat || e.categoryId === cat || big.get(e.categoryId) === cat));
       const key: Record<string, (e: Entry) => string> = {
         month: (e) => monthOf(e.date), category: (e) => path(d, big.get(e.categoryId) ?? e.categoryId), small_category: (e) => path(d, e.categoryId), name: (e) => e.note.trim() || '（沒有名字）',
-        payment: (e) => payName(d, e.paymentId), weekday: (e) => `週${'日一二三四五六'[weekday(e.date)]}`, bucket: (e) => ({ fixed: '固定', daily: '日常', travel: '旅遊' })[bucketOf(e, buckets)],
+        payment: (e) => payName(d, e.paymentId), weekday: (e) => `週${'日一二三四五六'[weekday(e.date)]}`, bucket: (e) => ({ fixed: '固定', daily: '日常', travel: '旅遊' })[place(e)],
       };
       if (!key[by]) throw new Wrong(`by must be one of ${Object.keys(key).join(', ')}`);
-      const groups = [...Map.groupBy(rows, key[by])].map(([k, xs]) => ({ k, total: sum(xs.map(ownShare)), n: xs.length }));
+      const groups = [...Map.groupBy(rows, key[by])].map(([k, xs]) => ({ k, total: sum(xs.map(cost)), n: xs.length }));
       groups.sort((x, y) => (by === 'month' ? x.k.localeCompare(y.k) : y.total - x.total));
       const total = sum(groups.map((g) => g.total)), out = [`${from} to ${to}, ${kind}${cat ? ` in ${path(d, cat)}` : ''}: ${money(total)} in ${rows.length} entries, by ${by}`];
       out.push(...groups.slice(0, Number(a.limit ?? 60)).map((g) => `- ${g.k}: ${money(g.total)} (${g.n}${total ? `, ${Math.round((g.total / total) * 100)}%` : ''})`));
@@ -218,28 +213,29 @@ export const TOOLS: Tool[] = [
       const tree = cats.filter((c) => !c.parentId).map((c) => `- ${c.name} (${c.id}${c.kind === 'income' ? ', income' : `, ${c.bucket ?? 'daily'}`})${cats.some((s) => s.parentId === c.id) ? `: ${cats.filter((s) => s.parentId === c.id).map((s) => `${s.name} (${s.id}${s.bucket ? `, ${s.bucket}` : ''})`).join(', ')}` : ''}`);
       return [
         'Categories:', ...tree,
-        'Ways to pay:', ...ways(d).map((p) => `- ${p.name} (${p.id}, ${p.type}${p.cardId ? `, charged to ${payName(d, p.cardId)}` : ''}${p.statementDay ? `, 結帳日 ${p.statementDay}` : ''}${p.creditLimit ? `, 額度 ${money(p.creditLimit)}` : ''})`),
+        'Ways to pay:', ...ways(d).map((p) => `- ${p.name} (${p.id}, ${p.type}${p.statementDay ? `, 結帳日 ${p.statementDay}` : ''}${p.creditLimit ? `, 額度 ${money(p.creditLimit)}` : ''})`),
         'Recurring:', ...live(d.book.recurring).map((r) => `- ${r.name} ${r.kind === 'income' ? '+' : ''}${money(r.amount)}, ${ruleLine(r.rule)}, ${r.mode}, ${path(d, r.categoryId)}, ${payName(d, r.paymentId)}, from ${r.start}${r.end ? ` to ${r.end}` : ''} id ${r.id}`),
         'Instalments:', ...live(d.book.instalments).map((i) => `- ${i.name} ${money(i.total)} in ${i.count} from ${i.firstMonth}, now ${numberIn(i, m)}, each ${money(amounts(i).at(-1)!)}, ${payName(d, i.paymentId)} id ${i.id}`),
-        b ? `Targets since ${b.month}: 收入 ${b.income ? money(b.income) : 'worked out from the records'}, 旅遊基金 ${money(b.travelFund)}, ${Object.entries(b.limits).map(([id, n]) => `${path(d, id)} ${money(n)}`).join(', ')}` : 'No targets set.',
+        b ? `Targets since ${b.month}: 每月總額 ${b.total ? money(b.total) : 'not set'}, 收入 ${b.income ? money(b.income) : 'worked out from the records'}, 旅遊基金 ${money(b.travelFund)}, ${Object.entries(b.limits).map(([id, n]) => `${path(d, id)} ${money(n)}`).join(', ')}` : 'No targets set.',
       ].join('\n');
     },
   },
   {
     name: 'set_targets', title: '設預算', annotations: write,
-    description: 'Set monthly targets. They hold for later months until changed, or for one month with only_this_month. Only what is given changes; 0 takes a target away.',
-    inputSchema: obj({ month: { type: 'string', description: 'YYYY-MM. Default: this month.' }, targets: { type: 'object', description: 'Category to 台幣元, for example {"餐飲": 9000}.', additionalProperties: { type: 'number' } }, travel_fund: { type: 'number' }, income: { type: ['number', 'null'], description: 'Expected income. null goes back to working it out.' }, only_this_month: { type: 'boolean' } }),
+    description: 'Set the monthly budget. total alone is enough: all that may go out in a month, fixed costs included. Targets for categories are for when the user wants more detail. It holds for later months until changed, or for one month with only_this_month. Only what is given changes; 0 takes a target away.',
+    inputSchema: obj({ month: { type: 'string', description: 'YYYY-MM. Default: this month.' }, total: { type: ['number', 'null'], description: '每月總額. null goes back to using the income.' }, targets: { type: 'object', description: 'Category to 台幣元, for example {"餐飲": 9000}.', additionalProperties: { type: 'number' } }, travel_fund: { type: 'number' }, income: { type: ['number', 'null'], description: 'Expected income. null goes back to working it out.' }, only_this_month: { type: 'boolean' } }),
     async run(d, a, now) {
       const m = monthOr(a.month, monthOf(now.day)), before = budgetFor(d.book.budgets, m), at = d.stamp();
       const limits: Record<string, number> = { ...before?.limits };
       for (const [k, v] of Object.entries((a.targets ?? {}) as Json)) { const id = category(d, k, 'expense').id, n = amountOf(v, k); if (n) limits[id] = n; else delete limits[id]; }
-      const make = (month: Month, x: Pick<Budget, 'income' | 'travelFund' | 'limits'>): Change => ({ kind: 'budget', rec: { id: `budget-${month}`, createdAt: d.book.budgets.find((b) => b.id === `budget-${month}`)?.createdAt ?? at, updatedAt: at, month, ...x } });
+      const make = (month: Month, x: Pick<Budget, 'total' | 'income' | 'travelFund' | 'limits'>): Change => ({ kind: 'budget', rec: { id: `budget-${month}`, createdAt: d.book.budgets.find((b) => b.id === `budget-${month}`)?.createdAt ?? at, updatedAt: at, month, ...x } });
       const income = a.income === undefined ? before?.income : a.income === null ? undefined : amountOf(a.income, 'income');
-      const next = { ...(income && { income }), travelFund: a.travel_fund === undefined ? before?.travelFund ?? 0 : amountOf(a.travel_fund, 'travel_fund'), limits }, changes = [make(m, next)], after = addMonths(m, 1);
-      if (a.only_this_month && before && !d.book.budgets.some((b) => !b.deleted && b.month === after)) changes.push(make(after, { ...(before.income && { income: before.income }), travelFund: before.travelFund, limits: before.limits }));
+      const total = a.total === undefined ? before?.total : a.total === null ? undefined : amountOf(a.total, 'total');
+      const next = { ...(total && { total }), ...(income && { income }), travelFund: a.travel_fund === undefined ? before?.travelFund ?? 0 : amountOf(a.travel_fund, 'travel_fund'), limits }, changes = [make(m, next)], after = addMonths(m, 1);
+      if (a.only_this_month && before && !d.book.budgets.some((b) => !b.deleted && b.month === after)) changes.push(make(after, { ...(before.total && { total: before.total }), ...(before.income && { income: before.income }), travelFund: before.travelFund, limits: before.limits }));
       await d.save(`改 ${m} 的預算`, changes);
       const s = summarize(d.book, now.day, undefined, m), given = sum(Object.values(limits));
-      return `Targets for ${m}${a.only_this_month ? ' only' : ' and later'}: ${Object.entries(limits).map(([id, n]) => `${path(d, id)} ${money(n)}`).join(', ') || 'none'}. Together ${money(given)} of the ${money(s.daily)} there is for daily spending.`;
+      return `Targets for ${m}${a.only_this_month ? ' only' : ' and later'}: 每月總額 ${total ? money(total) : 'not set'}, by category: ${Object.entries(limits).map(([id, n]) => `${path(d, id)} ${money(n)}`).join(', ') || 'none'}. Together ${money(given)} of the ${money(s.daily)} there is for daily spending.`;
     },
   },
   {
@@ -248,7 +244,7 @@ export const TOOLS: Tool[] = [
     inputSchema: obj({
       id: { type: 'string', description: 'Leave out to add.' }, name: { type: 'string' }, kind: { type: 'string', enum: ['expense', 'income'] }, amount: { type: 'number' }, category: { type: 'string' }, payment: { type: ['string', 'null'] },
       every: { type: 'string', enum: ['week', 'month', 'year'] }, weekdays: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'For week: 0 is Sunday.' }, interval: { type: 'integer', minimum: 1, maximum: 12, description: 'For month: every how many months.' }, month: { type: 'integer', minimum: 1, maximum: 12 }, day: { type: 'integer', minimum: 1, maximum: 31, description: '31 is the last day of any month.' },
-      mode: { type: 'string', enum: ['auto', 'ask'] }, bucket: { type: 'string', enum: ['fixed', 'daily', 'travel'], description: 'fixed is taken off before 還能花 is worked out.' }, start: { type: 'string', description: 'YYYY-MM-DD. Default: after the last time it was recorded, or this month.' }, end: { type: ['string', 'null'] }, delete: { type: 'boolean' },
+      mode: { type: 'string', enum: ['auto', 'ask'] }, bucket: { type: 'string', enum: ['fixed', 'daily', 'travel'], description: 'fixed is taken off before 還能花 is worked out.' }, start: { type: 'string', description: 'YYYY-MM-DD, the first time it was paid. It may lie in the past: nothing is recorded for months before the item was added, nor for a bill that is in the records already. Default: this month.' }, end: { type: ['string', 'null'], description: 'YYYY-MM-DD, the last time it was paid, for one that has stopped.' }, delete: { type: 'boolean' },
     }),
     async run(d, a, now) {
       const old = a.id ? live(d.book.recurring).find((r) => r.id === a.id) : undefined, at = d.stamp();
@@ -263,8 +259,7 @@ export const TOOLS: Tool[] = [
         if (!(dayNo >= 1 && dayNo <= 31)) throw new Wrong('day is required');
         if (every === 'year') { const mo = Number(a.month ?? (was?.every === 'year' ? was.month : NaN)); if (!(mo >= 1 && mo <= 12)) throw new Wrong('month is required'); rule = { every, month: mo, day: dayNo }; } else if (every === 'month') rule = { every, interval: Number(a.interval ?? (was?.every === 'month' ? was.interval : 1)), day: dayNo }; else throw new Wrong('every is required: week, month or year');
       }
-      const last = live(d.book.entries).filter((e) => e.kind === kind && fold(e.note) === fold(name) && e.date >= `${monthOf(now.day)}-01`).map((e) => e.date).sort().at(-1);
-      const start = a.start !== undefined ? dayOr(a.start, now.day) : old?.start ?? (rule.every === 'week' ? now.day : last ? startAfter(rule, last) : `${monthOf(now.day)}-01`);
+      const start = a.start !== undefined ? dayOr(a.start, now.day) : old?.start ?? (rule.every === 'week' ? now.day : `${monthOf(now.day)}-01`);
       const { end: _, ...kept } = old ?? ({} as Recurring), end = a.end === undefined ? old?.end : a.end === null ? undefined : dayOr(a.end, '');
       const rec: Recurring = { ...kept, id: old?.id ?? `claude-${at}`, createdAt: old?.createdAt ?? at, updatedAt: at, name, kind, amount: a.amount === undefined && old ? old.amount : amountOf(a.amount), categoryId: cat, paymentId: a.payment === undefined ? old?.paymentId ?? null : payment(d, a.payment),
         bucket: (a.bucket as Bucket | undefined) ?? old?.bucket ?? (rule.every === 'week' ? bucketsOf(d.book.categories).get(cat) ?? 'daily' : 'fixed'), rule, mode: a.mode === undefined ? old?.mode ?? 'ask' : a.mode === 'auto' ? 'auto' : 'ask', start, ...(end && { end }) };
@@ -274,7 +269,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'save_instalment', title: '分期', annotations: write,
-    description: 'Add something bought in instalments, or change one by id. Each one counts in its own month as a fixed cost and holds credit on the card.',
+    description: 'Add something bought in instalments, or change one by id. Each one counts in its own month as a fixed cost and holds credit on the card. first_month may lie in the past: an instalment that is in the records already is not counted again.',
     inputSchema: obj({ id: { type: 'string' }, name: { type: 'string' }, total: { type: 'number' }, count: { type: 'integer', minimum: 2, maximum: 60 }, first_month: { type: 'string', description: 'YYYY-MM' }, category: { type: 'string' }, card: { type: 'string' }, delete: { type: 'boolean' } }),
     async run(d, a, now) {
       const old = a.id ? live(d.book.instalments).find((i) => i.id === a.id) : undefined, at = d.stamp();
@@ -315,15 +310,14 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'save_payment', title: '支付方式', annotations: write,
-    description: 'Add or change a way to pay: cash, a card (with 結帳日 and credit limit), or a wallet such as LINE Pay that charges a card.',
-    inputSchema: obj({ payment: { type: 'string', description: 'The one to change. Leave out to add.' }, name: { type: 'string' }, type: { type: 'string', enum: ['cash', 'card', 'wallet'] }, card: { type: 'string', description: 'For a wallet: the card it charges.' }, statement_day: { type: 'integer', minimum: 1, maximum: 31 }, credit_limit: { type: 'number' }, delete: { type: 'boolean' } }),
+    description: 'Add a credit card, or change a way to pay: its name, 結帳日 and credit limit. LINE Pay and Apple Pay are not ways to pay of their own.',
+    inputSchema: obj({ payment: { type: 'string', description: 'The one to change. Leave out to add.' }, name: { type: 'string' }, type: { type: 'string', enum: ['cash', 'card'] }, statement_day: { type: 'integer', minimum: 1, maximum: 31 }, credit_limit: { type: 'number' }, delete: { type: 'boolean' } }),
     async run(d, a) {
       const old = a.payment ? d.book.payments.find((p) => p.id === payment(d, a.payment)) : undefined, at = d.stamp();
       if (old && a.delete) { await d.save(`拿掉支付方式「${old.name}」`, [{ kind: 'payment', rec: { ...old, deleted: true } }]); return `Removed ${old.name}. Entries keep it.`; }
-      const type = (a.type as Payment['type'] | undefined) ?? old?.type;
-      if (!type) throw new Wrong('type is required');
+      const type: Payment['type'] = a.type === undefined ? old?.type ?? 'card' : a.type === 'cash' ? 'cash' : 'card';
       const rec: Payment = { ...(old ?? { id: `claude-${at}`, createdAt: at, sortOrder: Math.max(0, ...d.book.payments.map((p) => p.sortOrder)) + 1 }), updatedAt: at, type, name: a.name === undefined && old ? old.name : text(a.name, 'name'),
-        ...(a.card ? { cardId: payment(d, a.card)! } : {}), ...(a.statement_day ? { statementDay: Number(a.statement_day) } : {}), ...(a.credit_limit ? { creditLimit: amountOf(a.credit_limit) } : {}) };
+        ...(a.statement_day ? { statementDay: Number(a.statement_day) } : {}), ...(a.credit_limit ? { creditLimit: amountOf(a.credit_limit) } : {}) };
       await d.save(`${old ? '改' : '加'}支付方式「${rec.name}」`, [{ kind: 'payment', rec }]);
       return `${old ? 'Changed' : 'Added'} ${rec.name} (${rec.id}).`;
     },

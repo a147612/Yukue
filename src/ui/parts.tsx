@@ -70,7 +70,12 @@ export function Sheet({ open, onClose, title, head, children }: { open: boolean;
   useLayoutEffect(() => { if (open) setLast({ title, head, body: children }); }, [open, title, head, children]);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (phase === 'open' && el && !el.open) { hush(); el.showModal(); }
+    if (phase === 'open' && el && !el.open) {
+      hush();
+      el.showModal();
+      // Left to itself the browser picks the first button, and draws a ring around ✕.
+      el.focus();
+    }
     if (phase !== 'leaving') return;
     const t = setTimeout(() => { el?.close(); if (el) el.style.transform = ''; setPhase('shut'); setLast(null); }, calm() ? 0 : 300);
     return () => clearTimeout(t);
@@ -100,7 +105,7 @@ export function Sheet({ open, onClose, title, head, children }: { open: boolean;
   const show = open ? { title, head, body: children } : last;
   return (
     <dialog
-      ref={ref} aria-labelledby={id} className={cx('sheet', phase === 'leaving' && 'leaving')}
+      ref={ref} tabIndex={-1} aria-labelledby={id} className={cx('sheet', phase === 'leaving' && 'leaving')}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
@@ -143,10 +148,10 @@ export function LinkRow({ icon, name, note, value, onClick, href, open }: { open
 }
 
 /** Whole 元 typed as text. Empty means not given. */
-export function MoneyInput({ value, onChange, label, placeholder, className, autoFocus }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string; className?: string; autoFocus?: boolean }) {
+export function MoneyInput({ value, onChange, label, placeholder, className }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string; className?: string }) {
   return (
     <input
-      type="text" inputMode="decimal" autoComplete="off" autoFocus={autoFocus} className={cx('num', className)} aria-label={label} placeholder={placeholder}
+      type="text" inputMode="decimal" autoComplete="off" className={cx('num', className)} aria-label={label} placeholder={placeholder}
       value={group(value)} onChange={(e) => onChange(cleanMoney(e.target.value))} onFocus={(e) => e.target.select()}
     />
   );

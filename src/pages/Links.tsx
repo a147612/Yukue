@@ -110,7 +110,7 @@ function PhoneSteps({ token }: { token: string }) {
             <li>加四個文字欄位：app 直接打 App 的名字；title、subtitle、body 分別選通知的標題、副標題、內容。</li>
           </ol>
           <Copy text={serverUrl('notice', token)} what="貼到「取得 URL 內容」">複製網址</Copy>
-          <p className="note">優惠、帳單和退款的通知不會記。銀行和 LINE Pay 都通知同一筆時，只會記一次。</p>
+          <p className="note">優惠、帳單和退款的通知不會記。銀行和 LINE Pay 都通知同一筆時，只會記一次，都算信用卡。</p>
         </>
       )}
       {item('widget', '桌面小工具', '還能花多少，和這個月每天的圓點')}

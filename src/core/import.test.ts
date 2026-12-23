@@ -63,9 +63,13 @@ describe('finding fixed costs', () => {
     ...monthly([1, 4, 6], '20', () => 900, '衣服', 'wear'),
   ];
   it('finds monthly and every-other-month bills, and leaves out the rest', () => {
-    const found = findRecurring(book, cats);
+    const found = findRecurring(book, cats).filter((f) => !f.stopped);
     expect(found.map((f) => [f.name, f.amount, f.steady, f.rule.interval, f.rule.day])).toEqual([['房租', 22000, true, 1, 5], ['電費', 1700, false, 2, 18]]);
     expect(monthlyTotal(found)).toBe(22850);
+  });
+  it('says when each one began, and when one stopped', () => {
+    expect(findRecurring(book, cats).map((f) => [f.name, f.start, f.lastSeen, f.stopped])).toEqual([
+      ['房租', '2026-01-05', '2026-06-05', false], ['電費', '2026-02-18', '2026-06-18', false], ['健身房', '2026-01-12', '2026-03-12', true]]);
   });
   it('keeps two unnamed subscriptions a day apart as two', () => {
     const subs = [...monthly([1, 2, 3, 4], '05', (m) => (m === 1 ? 88 : 110), ''), ...monthly([1, 2, 3, 4], '06', () => 110, '')];

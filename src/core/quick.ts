@@ -4,6 +4,9 @@ import type { Day, Payment } from './types.ts';
 
 // 說一句就記: 「雞肉飯 110 現金」, 「昨天計程車兩百五」.
 
+/** Ways to say that a card was charged. */
+export const BY_CARD = /刷卡|信用卡|(?:line|apple|google)\s*pay|街口|全支付|悠遊付/i;
+
 export interface Quick { note: string; amount: number | null; paymentId: string | null; date: Day }
 
 const DIGIT: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
@@ -33,7 +36,7 @@ export function readQuick(raw: string, now: Day, payments: Payment[]): Quick {
     const at = new RegExp([...p.name.replace(/\s/g, '')].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'), 'i').exec(text);
     if (at) { paymentId = p.id; text = text.replace(at[0], ' '); break; }
   }
-  if (!paymentId && /刷卡|信用卡/.test(text)) { paymentId = payments.find((p) => !p.deleted && p.type === 'card')?.id ?? null; text = text.replace(/刷卡|信用卡/, ' '); }
+  if (!paymentId && BY_CARD.test(text)) { paymentId = payments.find((p) => !p.deleted && p.type === 'card')?.id ?? null; text = text.replace(BY_CARD, ' '); }
   let amount: number | null = null;
   // The last number is the sum: 「7-11 85」 costs 85.
   const plain = [...text.matchAll(/(?<![\d-])(?:NT\$?|\$)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(?:元|塊錢|塊|圓)?(?=\s|$|[^\d-])/gi)].at(-1);

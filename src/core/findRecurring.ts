@@ -1,8 +1,9 @@
 import { bucketsOf } from './categories.ts';
-import { dayIn, dayOf, daysInMonth, monthIndex, monthOf } from './dates.ts';
+import { addDays, addMonths, dayIn, dayOf, daysInMonth, monthIndex, monthOf } from './dates.ts';
 import { sum } from './money.ts';
+import { dueFor } from './recurring.ts';
 import { fold } from './text.ts';
-import type { Category, Entry, Rule } from './types.ts';
+import type { Category, Day, Entry, Recurring, Rule } from './types.ts';
 
 export interface Found {
   /** Empty when it was never given one; the category's name stands in. */
@@ -13,7 +14,11 @@ export interface Found {
   /** Whether the amount is the same nearly every time. */
   steady: boolean;
   rule: Extract<Rule, { every: 'month' }>;
-  lastSeen: string;
+  /** The first and last day it was paid. */
+  start: Day;
+  lastSeen: Day;
+  /** The next one was due well before the records end, and is not there. */
+  stopped: boolean;
   times: number;
 }
 
@@ -49,12 +54,12 @@ function bills(list: Entry[], unnamed: boolean): Entry[][] {
 
 /**
  * Bills and regular pay in past records: seen at most once a month, one or two
- * months apart most of the time, and still going. The result is offered as
- * recurring items to confirm, never added without asking.
+ * months apart most of the time. Those that have stopped are marked. The result
+ * is offered as recurring items to confirm, never added without asking.
  */
 export function findRecurring(entries: Entry[], categories: Category[], minTimes = 3): Found[] {
   const live = entries.filter((e) => !e.deleted);
-  const last = Math.max(...live.map((e) => monthIndex(monthOf(e.date))));
+  const until = live.reduce((d, e) => (e.date > d ? e.date : d), '');
   const isBill = new Map([...bucketsOf(categories)].map(([id, b]) => [id, b === 'fixed']));
   const out: Found[] = [];
   for (const [categoryId, inCategory] of Map.groupBy(live, (e) => e.categoryId)) {
@@ -69,20 +74,37 @@ export function findRecurring(entries: Entry[], categories: Category[], minTimes
       const gaps = months.slice(1).map((m, i) => m - months[i]), interval = median(gaps);
       if (interval !== 1 && interval !== 2) continue;
       if (gaps.filter((g) => g === interval).length / gaps.length < (bill ? 0.6 : 0.75)) continue;
-      if (last - months.at(-1)! > interval) continue; // stopped
       const amount = median(list.map((e) => e.amount)), day = Math.round(median(list.map((e) => dayOf(e.date))));
       const steady = list.filter((e) => Math.abs(e.amount - amount) <= amount * 0.02).length / list.length >= 0.75;
       // Lunch at the same place every month is a habit, not a bill.
       if (!bill && !(steady && list.every((e) => dayGap(e.date, dayIn(monthOf(e.date), day)) <= 3))) continue;
       const atEnd = list.every((e) => dayOf(e.date) >= daysInMonth(monthOf(e.date)) - 1);
+      const rule = { every: 'month' as const, interval, day: atEnd ? 31 : day }, first = list[0].date, lastSeen = list.at(-1)!.date;
+      const next = dayIn(addMonths(monthOf(dueFor({ rule, start: lastSeen }, lastSeen)), interval), rule.day);
+      // The rounds are counted from the last one, in case an early one was a month off.
+      const start = (months.at(-1)! - months[0]) % interval ? `${addMonths(monthOf(first), 1)}-01` : first;
       out.push({
         name: list.findLast((e) => e.note.trim())?.note.trim() ?? '', kind, categoryId, amount, steady,
-        rule: { every: 'month', interval, day: atEnd ? 31 : day }, lastSeen: list.at(-1)!.date, times: list.length,
+        rule, start, lastSeen, stopped: until > addDays(next, 10), times: list.length,
       });
     }
   }
-  return out.sort((a, b) => b.amount / b.rule.interval - a.amount / a.rule.interval);
+  return out.sort((a, b) => +a.stopped - +b.stopped || b.amount / b.rule.interval - a.amount / a.rule.interval);
+}
+
+/** Which item stands for which bill that was found: by name, and then, for those left over, by about the same amount. */
+export function pairs(items: Recurring[], found: Found[]): Map<Found, Recurring> {
+  const out = new Map<Found, Recurring>(), used = new Set<Recurring>();
+  const like = [(r: Recurring, f: Found) => fold(r.name) === fold(f.name), (r: Recurring, f: Found) => Math.abs(r.amount - f.amount) <= f.amount * 0.15];
+  for (const same of like) {
+    for (const f of found) {
+      if (out.has(f)) continue;
+      const r = items.find((x) => !used.has(x) && x.kind === f.kind && x.categoryId === f.categoryId && same(x, f));
+      if (r) { out.set(f, r); used.add(r); }
+    }
+  }
+  return out;
 }
 
 /** What the found bills come to in one month, pay left out. */
-export const monthlyTotal = (found: Found[]): number => Math.round(sum(found.filter((f) => f.kind === 'expense').map((f) => f.amount / f.rule.interval)));
+export const monthlyTotal = (found: Found[]): number => Math.round(sum(found.filter((f) => f.kind === 'expense' && !f.stopped).map((f) => f.amount / f.rule.interval)));

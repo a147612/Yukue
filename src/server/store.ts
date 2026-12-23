@@ -1,5 +1,6 @@
 import type { Book } from '../core/types.ts';
 import { changesFrom, emptyBook, toRow, withChanges, type Change, type ServerRow } from '../core/rows.ts';
+import { tidy } from '../core/tidy.ts';
 
 /** One person's records, as the server sees them. */
 export interface Store {
@@ -25,6 +26,8 @@ export class Desk {
     const d = new Desk(store);
     for (const r of await store.rows()) d.raw.set(`${r.kind} ${r.id}`, r);
     d.book = withChanges(d.book, changesFrom([...d.raw.values()]));
+    // Read the way the app would. The app itself writes this down.
+    d.book = withChanges(d.book, tidy(d.book));
     return d;
   }
 

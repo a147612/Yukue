@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { byPayment, compare, often, spentByMonth, statement, statementDays } from './analyse.ts';
-import { budgetFor, categoryUse, summarize, weekendWeight } from './budget.ts';
+import { byPayment, compare, often, shares, spentByMonth, statement, statementDays } from './analyse.ts';
+import { budgetFor, categoryUse, dailyUse, summarize, weekendWeight } from './budget.ts';
 import { addDays, addMonths, dayIn, daysInMonth, weekday } from './dates.ts';
 import { entry, item, sampleBook } from './fixtures.ts';
 import { amounts, creditHeld, dueIn, numberIn } from './instalments.ts';
-import { ownShare, owedBy, sum } from './money.ts';
-import { due, entryFor, occurrences, startAfter, upcoming } from './recurring.ts';
+import { sum } from './money.ts';
+import { due, dueFor, entryFor, occurrences, upcoming } from './recurring.ts';
 import { suggest } from './suggest.ts';
 
 const TODAY = '2026-12-23';
@@ -22,12 +22,7 @@ describe('dates', () => {
 });
 
 describe('money', () => {
-  it('adds without rounding drift and takes off what others owe', () => {
-    expect(sum([0.1, 0.2])).toBe(0.3);
-    const e = entry(TODAY, 1950, { lent: [{ person: '甲', amount: 650 }, { person: '乙', amount: 650, returnedOn: TODAY }] });
-    expect(ownShare(e)).toBe(650);
-    expect(owedBy([e])).toMatchObject([{ person: '甲', total: 650 }]);
-  });
+  it('adds without rounding drift', () => expect(sum([0.1, 0.2])).toBe(0.3));
 });
 
 describe('recurring', () => {
@@ -49,16 +44,25 @@ describe('recurring', () => {
     expect(entryFor(first.record[0], 1).id).toBe(entryFor(first.record[0], 2).id);
   });
 
-  it('goes on from the last payment, however far it was from its day', () => {
-    const month = (interval: number, day: number) => ({ every: 'month' as const, interval, day });
-    expect(startAfter(month(1, 6), '2026-12-05')).toBe('2027-01-01');
-    expect(startAfter(month(1, 5), '2026-11-07')).toBe('2026-12-01');
-    expect(startAfter(month(2, 10), '2026-11-04')).toBe('2027-01-01');
-    expect(startAfter(month(2, 17), '2026-09-09')).toBe('2026-11-01');
-    expect(startAfter(month(1, 31), '2026-12-01')).toBe('2026-12-01'); // November's, paid a day late
-    expect(startAfter(month(1, 2), '2026-10-31')).toBe('2026-12-01'); // November's, paid early
-    expect(startAfter({ every: 'year', month: 1, day: 5 }, '2026-12-28')).toBe('2027-02-01');
-    expect(startAfter({ every: 'week', weekdays: [1] }, '2026-12-21')).toBe('2026-12-22');
+  it('knows which due day a payment was for, late or early', () => {
+    const month = (interval: number, day: number, start = '2026-01-01') => ({ rule: { every: 'month' as const, interval, day }, start });
+    expect(dueFor(month(1, 6), '2026-12-05')).toBe('2026-12-06');
+    expect(dueFor(month(1, 5), '2026-11-07')).toBe('2026-11-05');
+    expect(dueFor(month(2, 17), '2026-09-09')).toBe('2026-09-17');
+    expect(dueFor(month(1, 31), '2026-12-01')).toBe('2026-11-30'); // November's, paid a day late
+    expect(dueFor(month(1, 2), '2026-10-31')).toBe('2026-11-02'); // November's, paid early
+    expect(dueFor({ rule: { every: 'year', month: 1, day: 5 }, start: '2025-01-05' }, '2026-12-28')).toBe('2027-01-05');
+  });
+  it('never writes down again what the records hold, or what came before it was added', () => {
+    const createdAt = Date.parse('2026-12-23T04:00Z');
+    const rent = item({ createdAt, name: '房租', amount: 22000, start: '2024-03-05', rule: { every: 'month', interval: 1, day: 5 } });
+    const days = (over: Partial<typeof rent>, ...paid: ReturnType<typeof entry>[]) => due([{ ...rent, ...over }], paid, TODAY).record.map((d) => d.date);
+    expect(days({})).toEqual(['2026-12-05']);
+    expect(days({}, entry('2026-12-04', 22500, { note: '房租', categoryId: 'fun' }))).toEqual([]);
+    expect(days({}, entry('2026-12-08', 21000, { categoryId: 'home' }))).toEqual([]);
+    expect(days({}, entry('2026-12-08', 900, { categoryId: 'home' }), entry('2026-12-05', 22000, { categoryId: 'home', note: '沙發' }))).toEqual(['2026-12-05']);
+    expect(days({}, entry('2026-11-06', 22000, { note: '房租' }))).toEqual(['2026-12-05']);
+    expect(days({ end: '2026-09-05' })).toEqual([]);
   });
   it('lists the bills still to come', () => {
     expect(upcoming(sampleBook().recurring, TODAY).map((d) => [d.item.id, d.date])).toEqual([['rent', '2027-01-05'], ['class', '2027-01-10']]);
@@ -112,12 +116,28 @@ describe('budget', () => {
     expect(summarize(b, TODAY, 1)).toEqual({ ...before, travelSpent: 9000 });
   });
 
-  it('counts only my share, and goes below zero when overspent', () => {
+  it('goes below zero when overspent', () => {
     const b = sampleBook();
-    b.entries.push(entry(TODAY, 900, { lent: [{ person: '甲', amount: 600 }] }));
+    b.entries.push(entry(TODAY, 300));
     expect(summarize(b, TODAY, 1.36)).toMatchObject({ remain: 8060, todayAllowance: 889, todayLeft: 304 });
     b.entries.push(entry(TODAY, 10000));
     expect(summarize(b, TODAY, 1.36).remain).toBe(-1940);
+  });
+
+  it('goes by the total that was set, whatever comes in', () => {
+    const b = sampleBook();
+    b.budgets = [{ ...b.budgets[0], total: 60000, travelFund: 0, limits: {} }];
+    const s = summarize(b, TODAY, 1.36);
+    expect(s).toMatchObject({ income: 75000, plan: 60000, daily: 28000, remain: 8360 });
+    expect(dailyUse(s, TODAY)).toMatchObject({ limit: 28000, spent: 19640, left: 8360, pace: 'slow' });
+    expect(summarize({ ...b, recurring: [], budgets: [] }, TODAY)).toMatchObject({ income: 0, plan: 0 });
+  });
+
+  it('counts a bill that is in the records already once, wherever it was sorted', () => {
+    const b = sampleBook(), before = summarize(b, TODAY, 1);
+    const paid = [entry('2026-12-05', 22500, { note: '房租', categoryId: 'fun' }), entry('2026-12-10', 1400, { note: '手機', categoryId: 'fun' }), entry('2026-12-02', 36000, { note: '保險', categoryId: 'fun' })];
+    const s = summarize({ ...b, entries: [...b.entries, ...paid] }, TODAY, 1);
+    expect(s).toMatchObject({ fixed: before.fixed + 500, reserve: before.reserve, spent: before.spent });
   });
 
   it('learns the weekend weight only from enough days', () => {
@@ -148,11 +168,24 @@ describe('budget', () => {
 describe('analysis', () => {
   it('sorts what was spent by month and bucket, instalments included', () => {
     const b = sampleBook();
-    b.entries.push(entry('2026-11-20', 800, { categoryId: 'home' }), entry('2026-11-21', 5000, { categoryId: 'trip' }), entry('2026-11-22', 300, { lent: [{ person: '甲', amount: 200 }] }));
+    b.entries.push(entry('2026-11-20', 800, { categoryId: 'home' }), entry('2026-11-21', 5000, { categoryId: 'trip' }), entry('2026-11-22', 100));
     expect(spentByMonth(b, '2026-12', 2)).toEqual([
       { month: '2026-11', daily: 100, fixed: 2200, travel: 5000, total: 7300 },
       { month: '2026-12', daily: 19640, fixed: 1400, travel: 0, total: 21040 },
     ]);
+  });
+
+  it('shows where a month went, with or without what is fixed', () => {
+    const b = sampleBook();
+    b.entries = [entry('2026-12-01', 300), entry('2026-12-02', 100, { categoryId: 'fun' }), entry('2026-12-05', 1600, { categoryId: 'home' }), entry('2026-11-02', 999)];
+    expect(shares(b, '2026-12', false).map((x) => [x.id, x.spent, x.share])).toEqual([['food', 300, 0.75], ['fun', 100, 0.25]]);
+    const all = shares(b, '2026-12', true);
+    expect(all.map((x) => [x.id, x.spent])).toEqual([['home', 3000], ['food', 300], ['fun', 100]]);
+    expect(all[0]).toMatchObject({ small: [{ categoryId: 'home', spent: 1600, count: 1 }], plans: [{ name: '手機', amount: 1400 }] });
+    // Once the instalment is among the records it is not added to them.
+    const paid = shares({ ...b, entries: [...b.entries, entry('2026-12-08', 1400, { note: '手機', categoryId: 'home' })] }, '2026-12', true);
+    expect(paid[0]).toMatchObject({ spent: 3000, plans: [] });
+    expect(spentByMonth(b, '2026-12', 1)[0].total).toBe(sum(all.map((x) => x.spent)));
   });
 
   it('holds a month still going on against the same days of the ones before', () => {
@@ -171,11 +204,11 @@ describe('analysis', () => {
     expect(byPayment(b, '2026-12')).toEqual([{ paymentId: 'card', total: 550, count: 2 }, { paymentId: 'cash', total: 60, count: 1 }]);
   });
 
-  it('gathers a card statement with its wallets and instalments', () => {
+  it('gathers a card statement with its instalments', () => {
     const b = sampleBook();
-    b.payments = [{ ...b.categories[0], id: 'card', name: '卡', type: 'card', statementDay: 15 }, { ...b.categories[0], id: 'line', name: 'LINE Pay', type: 'wallet', cardId: 'card' }];
+    b.payments = [{ ...b.categories[0], id: 'card', name: '卡', type: 'card', statementDay: 15 }];
     b.entries = [
-      entry('2026-11-15', 1, { paymentId: 'card' }), entry('2026-11-16', 100, { paymentId: 'card', reconciledOn: TODAY }), entry('2026-12-15', 50, { paymentId: 'line' }),
+      entry('2026-11-15', 1, { paymentId: 'card' }), entry('2026-11-16', 100, { paymentId: 'card', reconciledOn: TODAY }), entry('2026-12-15', 50, { paymentId: 'card' }),
       entry('2026-12-16', 1, { paymentId: 'card' }), entry('2026-12-01', 1, { paymentId: 'cash' }),
     ];
     expect(statementDays('2026-03', 31)).toEqual(['2026-03-01', '2026-03-31']);

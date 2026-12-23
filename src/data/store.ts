@@ -47,7 +47,17 @@ function apply(changes: Change[]) {
 const other = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('yukue');
 if (other) other.onmessage = () => void reload();
 
-async function write(changes: Change[], dirty: 0 | 1) {
+/** Resolves once everything is written down. Never fails. */
+let writing: Promise<unknown> = Promise.resolve();
+export const settled = (): Promise<unknown> => writing;
+
+function write(changes: Change[], dirty: 0 | 1): Promise<void> {
+  const done = put(changes, dirty);
+  writing = Promise.allSettled([writing, done]);
+  return done;
+}
+
+async function put(changes: Change[], dirty: 0 | 1) {
   await db.transaction('rw', [...new Set(changes.map((c) => c.kind))].map((k) => db.table(k)), async () => {
     for (const kind of KINDS) {
       let rows = changes.filter((c) => c.kind === kind).map((c) => ({ ...c.rec, dirty }) as Row<AnyRecord>);
@@ -95,6 +105,12 @@ export function saveAsPlanned(changes: Change[]): Promise<void> {
   return write(old, 1).then(() => localSubs.forEach((f) => f()));
 }
 
+/** Brings older records to how things are kept now, one step newer than they were, so that a real edit always wins. */
+export function saveTidied(changes: Change[]): Promise<void> {
+  apply(changes);
+  return write(changes, 1).then(() => localSubs.forEach((f) => f()));
+}
+
 /**
  * Takes in records from the server, except where there is a newer edit here.
  * Of two that are equally old the server's is kept, so that all devices agree.
@@ -123,8 +139,6 @@ export const starterPayments = (): Payment[] => {
   return [
     { ...at, id: 'cash', name: '現金', type: 'cash', sortOrder: 0 },
     { ...at, id: 'card', name: '信用卡', type: 'card', sortOrder: 1 },
-    { ...at, id: 'linepay', name: 'LINE Pay', type: 'wallet', cardId: 'card', sortOrder: 2 },
-    { ...at, id: 'applepay', name: 'Apple Pay', type: 'wallet', cardId: 'card', sortOrder: 3 },
   ];
 };
 

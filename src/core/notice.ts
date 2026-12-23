@@ -60,12 +60,12 @@ function shopIn(text: string): string {
   return '';
 }
 
-/** Which way to pay a message is about: the one whose name it, or the app it came from, holds. Wallets go first, since they name the card too. */
-export function paymentIn(text: string, payments: Payment[]): string | null {
-  const all = fold(text), live = payments.filter((p) => !p.deleted && p.type !== 'cash');
-  const named = (p: Payment) => { const n = fold(p.name).replace(/(?:信用)?卡$/, ''); return n.length > 1 && all.includes(n); };
-  const by = (type: Payment['type']) => live.filter((p) => p.type === type).sort((a, b) => a.sortOrder - b.sortOrder);
-  return (by('wallet').find(named) ?? by('card').find(named) ?? (/apple\s*pay|wallet|錢包/i.test(text) ? by('wallet').find((p) => /apple/i.test(p.name)) : undefined))?.id ?? null;
+export const cardsOf = (payments: Payment[]): Payment[] => payments.filter((p) => !p.deleted && p.type === 'card').sort((a, b) => a.sortOrder - b.sortOrder);
+
+/** The card whose name is in a message, or in the name of the app it came from. */
+export function cardNamed(text: string, payments: Payment[]): string | null {
+  const all = fold(text);
+  return cardsOf(payments).find((p) => { const n = fold(p.name).replace(/(?:信用)?卡$/, ''); return n.length > 1 && all.includes(n); })?.id ?? null;
 }
 
 const minute = (e: { date: Day; time?: string }) => Date.parse(`${e.date}T${e.time ?? '12:00'}Z`) / 60_000;

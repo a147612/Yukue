@@ -7,14 +7,14 @@ import { clockAt, handle, hashOf, type Env } from './server.ts';
 import { Desk, MemoryStore } from './store.ts';
 
 const CLAUDE = `yk_${'c'.repeat(40)}`, PHONE = `yk_${'p'.repeat(40)}`;
-const pay = (id: string, name: string, type: Payment['type'], sortOrder: number): Payment => ({ id, name, type, sortOrder, createdAt: 1, updatedAt: 1, ...(type === 'wallet' && { cardId: 'card' }) });
+const pay = (id: string, name: string, type: string, sortOrder: number) => ({ id, name, type, sortOrder, createdAt: 1, updatedAt: 1 }) as Payment;
 
 let store: MemoryStore, env: Env;
 beforeEach(async () => {
   store = new MemoryStore();
   const seed: Change[] = [
     ...starterCategories(1).map((rec) => ({ kind: 'category', rec }) as Change),
-    ...[pay('cash', '現金', 'cash', 0), pay('card', '星海卡', 'card', 1), pay('linepay', 'LINE Pay', 'wallet', 2)].map((rec) => ({ kind: 'payment', rec }) as Change),
+    ...[pay('cash', '現金', 'cash', 0), pay('card', '星海卡', 'card', 1), /* from before version 0.2 */ pay('linepay', 'LINE Pay', 'wallet', 2)].map((rec) => ({ kind: 'payment', rec }) as Change),
     ...[
       entry('2026-12-01', 60000, { id: 'pay', kind: 'income', categoryId: 'salary', note: '薪資' }),
       entry('2026-12-20', 110, { id: 'a', time: '12:10', categoryId: 'food/meal', note: '雞肉飯', paymentId: 'cash' }),
@@ -72,8 +72,9 @@ describe('MCP', () => {
 
   it('finds, adds, changes and deletes, and takes each step back', async () => {
     expect((await tool('list_entries', { category: '餐飲', from: '2026-12-21' })).text).toContain('2 entries');
-    const added = await tool('add_entries', { entries: [{ name: '雞肉飯', amount: 120, payment: '星海卡' }, { name: '聚餐', amount: 900, category: '餐飲/餐廳', lent: [{ person: '甲', amount: 300 }] }] });
+    const added = await tool('add_entries', { entries: [{ name: '雞肉飯', amount: 120, payment: '星海卡' }, { name: '聚餐', amount: 900, category: '餐飲/餐廳', payment: 'LINE Pay' }] });
     expect(added.text).toContain('餐飲/飯麵便當, 星海卡');
+    expect(added.text).toContain('餐飲/餐廳, 星海卡');
     expect(entries()).toHaveLength(6);
 
     await tool('update_entries', { changes: [{ id: 'a', amount: 130, category: '火鍋', payment: null }] });
@@ -128,9 +129,19 @@ describe('MCP', () => {
     expect(at('2027-01')).toMatchObject({ limits: { food: 9000, fun: 2000 }, travelFund: 3000 });
   });
 
-  it('adds a recurring bill that goes on from the one already recorded', async () => {
+  it('takes one total as a budget', async () => {
+    expect((await tool('set_targets', { total: 45000 })).text).toContain('每月總額 45,000');
+    const { text } = await tool('overview');
+    expect(text).toContain('每月總額 45,000');
+    expect(text).toContain('還能花 24,715');
+    await tool('set_targets', { total: null });
+    expect((await tool('overview')).text).toContain('還能花 39,715');
+  });
+
+  it('adds a recurring bill with its real start, and does not count it twice', async () => {
     await tool('add_entries', { entries: [{ name: '電信費', amount: 599, category: '電信', date: '2026-12-14' }] });
-    expect((await tool('save_recurring', { name: '電信費', amount: 599, category: '帳單/電信', every: 'month', day: 14, mode: 'auto' })).text).toContain('from 2027-01-01');
+    expect((await tool('save_recurring', { name: '電信費', amount: 599, category: '帳單/電信', every: 'month', day: 14, mode: 'auto', start: '2025-03-14' })).text).toContain('from 2025-03-14');
+    expect((await tool('overview')).text).toContain('固定花費 20,599');
     const changed = await tool('save_recurring', { id: 'rent', amount: 21000 });
     expect(changed.text).toContain('房租 21,000, 每 1 個月 5 日, auto');
   });
@@ -164,7 +175,7 @@ describe('the phone', () => {
     await notice({ app: '星海 Wallet', body: '您的信用卡於12/23 12:28消費NT$55元' });
     expect(await notice({ app: 'LINE', title: 'LINE Pay', body: '付款完成\n付款給 好喝茶飲\nNT$ 55' })).toMatchObject({ saved: false, text: '這筆剛剛記過了' });
     expect(entries()).toHaveLength(5);
-    expect(last()).toMatchObject({ note: '好喝茶飲', paymentId: 'linepay', categoryId: 'food/tea' });
+    expect(last()).toMatchObject({ note: '好喝茶飲', paymentId: 'card', categoryId: 'food/tea' });
   });
   it('keeps what it could not read, and ignores the rest', async () => {
     expect(await notice({ app: '星海 Wallet', body: '刷卡消費滿NT$3,000送100元' })).toMatchObject({ saved: false });

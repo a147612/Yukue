@@ -18,7 +18,6 @@ export function Instalments() {
   const all = book.instalments.filter((i) => !i.deleted);
   const going = all.filter((i) => numberIn(i, m) <= i.count), over = all.filter((i) => numberIn(i, m) > i.count);
   const cards = livePayments(book.payments).filter((p) => p.type === 'card');
-  const cardOf = (id: string) => book.payments.find((p) => p.id === id)?.cardId ?? id;
   const note = (i: Instalment) => { const n = numberIn(i, m); return n === 0 ? `${monthLong(i.firstMonth, now)}開始，共 ${i.count} 期` : n > i.count ? `${i.count} 期都繳完了` : `第 ${n} 期，共 ${i.count} 期，還要繳 ${yuan(creditHeld(i, m))}`; };
   const row = (i: Instalment) => <LinkRow key={i.id} icon={<Chip cat={cats.get(i.categoryId)} />} name={i.name} note={note(i)} value={yuan(dueIn(i, m) || amounts(i)[0])} onClick={() => setDraft(i)} />;
   return (
@@ -32,7 +31,7 @@ export function Instalments() {
         {cards.length > 0 && going.length > 0 && (
           <Panel title="佔用的信用額度">
             {cards.map((c) => {
-              const held = sum(going.filter((i) => cardOf(i.paymentId) === c.id).map((i) => creditHeld(i, m)));
+              const held = sum(going.filter((i) => i.paymentId === c.id).map((i) => creditHeld(i, m)));
               return (
                 <div key={c.id} className="row"><span className="chip"><Icon name="card" size={19} /></span>
                   <span className="row-main"><span className="use-line"><span>{c.name}</span><b>{yuan(held)}{c.creditLimit ? <span className="sub"> ／ {yuan(c.creditLimit)}</span> : null}</b></span>

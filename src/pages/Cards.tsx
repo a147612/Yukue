@@ -26,7 +26,7 @@ export function Cards() {
       </>
     );
   }
-  const s = statement(book, card.id, m, day), [from, to] = statementDays(m, day), ways = new Map(book.payments.map((p) => [p.id, p.name]));
+  const s = statement(book, card.id, m, day), [from, to] = statementDays(m, day);
   const left = s.list.filter((e) => !e.reconciledOn);
   const tick = (es: Entry[], on: boolean) => save(es.map((e) => { const { reconciledOn: _, ...rest } = e; return { kind: 'entry', rec: on ? { ...rest, reconciledOn: today() } : rest } as Change; }));
   const lost = book.entries.filter((e) => !e.deleted && e.kind === 'expense' && !e.paymentId && e.date >= from && e.date <= to).length;
@@ -47,7 +47,7 @@ export function Cards() {
           {s.list.map((e) => (
             <div key={e.id} className={cx('row', 'tickable', e.reconciledOn && 'ticked')}>
               <button type="button" className="round soft" role="checkbox" aria-checked={!!e.reconciledOn} aria-label={`${e.note} 對過了`} onClick={() => tick([e], !e.reconciledOn)}>{e.reconciledOn && <Icon name="check" size={18} width={2} />}</button>
-              <button type="button" className="row-main" onClick={() => openEntry({ is: 'edit', entry: e })}><span>{e.note || book.categories.find((c) => c.id === e.categoryId)?.name}</span><span className="sub">{dayName(e.date)}{e.paymentId !== card.id ? `，${ways.get(e.paymentId!)}` : ''}</span></button>
+              <button type="button" className="row-main" onClick={() => openEntry({ is: 'edit', entry: e })}><span>{e.note || book.categories.find((c) => c.id === e.categoryId)?.name}</span><span className="sub">{dayName(e.date)}</span></button>
               <span className="row-value">{yuan(e.amount)}</span>
             </div>
           ))}

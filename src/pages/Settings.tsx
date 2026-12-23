@@ -28,7 +28,7 @@ export function Settings() {
     setLooking(true);
     const found = await checkUpdate().catch(() => null);
     setLooking(false);
-    say(found === null ? '現在連不上網路' : found ? '有新版本，下載好就會換上' : '已經是最新的了');
+    say(found === null ? '現在連不上網路' : found ? '有新版本，下載好會自己換上' : '已經是最新的了');
   };
   return (
     <>
@@ -38,7 +38,6 @@ export function Settings() {
           <LinkRow href="/settings/recurring" icon={chip('repeat')} name="固定收支" note="房租、訂閱、薪資、每天的通勤" value={count(book.recurring)} />
           <LinkRow href="/settings/instalments" icon={chip('card')} name="分期付款" value={count(book.instalments)} />
           <LinkRow href="/cards" icon={chip('check')} name="對信用卡帳單" />
-          <LinkRow href="/owed" icon={chip('person')} name="誰還沒還" />
         </Panel>
         <Panel title="整理">
           <LinkRow href="/settings/categories" icon={chip('tag')} name="分類" />
@@ -56,6 +55,7 @@ export function Settings() {
         </Panel>
         <Panel title="版本" note={__APP_VERSION__}>
           <button type="button" className="add-row" disabled={looking} onClick={() => (ready ? applyUpdate() : void seek())}>{ready ? '換上新版本' : looking ? '看看有沒有新的' : '檢查更新'}</button>
+          <p className="sub explain">有新版本會自己換上，不用重裝。</p>
         </Panel>
       </div>
     </>

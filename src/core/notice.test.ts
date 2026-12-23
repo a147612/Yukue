@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { entry } from './fixtures.ts';
-import { maybeSame, paymentIn, readNotice, samePayment } from './notice.ts';
+import { cardNamed, cardsOf, maybeSame, readNotice, samePayment } from './notice.ts';
 import { chineseNumber, readQuick } from './quick.ts';
 import type { Payment } from './types.ts';
 
 // Made-up messages in the usual wording. No bank's own text is copied here.
 const NOW = '2026-12-23';
 const pay = (id: string, name: string, type: Payment['type'], sortOrder: number): Payment => ({ id, name, type, sortOrder, createdAt: 0, updatedAt: 0 });
-const ways = [pay('cash', '現金', 'cash', 0), pay('card', '星海卡', 'card', 1), pay('linepay', 'LINE Pay', 'wallet', 2), pay('applepay', 'Apple Pay', 'wallet', 3)];
+const ways = [pay('cash', '現金', 'cash', 0), pay('card', '星海卡', 'card', 1), pay('moon', '月光信用卡', 'card', 2)];
 
 describe('payment notifications', () => {
   it.each([
@@ -25,11 +25,11 @@ describe('payment notifications', () => {
 
   it.each(['刷卡消費滿NT$3,000送100元', '本期帳單應繳金額 NT$12,345', '退款 NT$500 已處理', '交易失敗 NT$500', '限時優惠 8 折只要 99 元', '您的包裹到了', '驗證碼 123456，消費 NT$500'])('leaves out %s', (text) => expect(readNotice(text, NOW)).toBeNull());
 
-  it('knows the way to pay by the message or the app', () => {
-    expect(paymentIn('LINE Pay 星海銀行 付款 NT$55', ways)).toBe('linepay');
-    expect(paymentIn('星海銀行 消費 NT$55', ways)).toBe('card');
-    expect(paymentIn('錢包 便利商店 $55', ways)).toBe('applepay');
-    expect(paymentIn('別的銀行 消費 NT$55', ways)).toBeNull();
+  it('knows the card by the message or the app', () => {
+    expect(cardNamed('LINE Pay 月光銀行 付款 NT$55', ways)).toBe('moon');
+    expect(cardNamed('星海銀行 消費 NT$55', ways)).toBe('card');
+    expect(cardNamed('別的銀行 消費 NT$55', ways)).toBeNull();
+    expect(cardsOf(ways).map((p) => p.id)).toEqual(['card', 'moon']);
   });
 
   it('takes one payment told by two apps as one', () => {
@@ -55,7 +55,8 @@ describe('one spoken line', () => {
     ['雞肉飯 110 現金', { note: '雞肉飯', amount: 110, paymentId: 'cash', date: NOW }],
     ['昨天計程車兩百五', { note: '計程車', amount: 250, date: '2026-12-22' }],
     ['昨天 計程車 兩百五', { note: '計程車', amount: 250, date: '2026-12-22' }],
-    ['7-11 85 LINE Pay', { note: '7-11', amount: 85, paymentId: 'linepay' }],
+    ['7-11 85 LINE Pay', { note: '7-11', amount: 85, paymentId: 'card' }],
+    ['拿鐵 90 街口', { note: '拿鐵', amount: 90, paymentId: 'card' }],
     ['買咖啡花了65元', { note: '咖啡', amount: 65, paymentId: null }],
     ['火鍋 1,280 刷卡', { note: '火鍋', amount: 1280, paymentId: 'card' }],
     ['大三元', { note: '大三元', amount: null }],

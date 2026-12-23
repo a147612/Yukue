@@ -1,18 +1,16 @@
-import { useMemo, useState, type CSSProperties } from 'react';
-import { byPayment, compare, often, spentByMonth, type MonthSpent } from '../core/analyse.ts';
-import { bucketOf, smallUse } from '../core/budget.ts';
-import { bigOf, bucketsOf } from '../core/categories.ts';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { byPayment, compare, often, shares, spentByMonth, type MonthSpent, type Share } from '../core/analyse.ts';
 import { addMonths, monthOf } from '../core/dates.ts';
 import { dueIn, numberIn } from '../core/instalments.ts';
-import { ownShare, sum } from '../core/money.ts';
-import { inMonth, monthsCovered } from '../core/recurring.ts';
+import { sum } from '../core/money.ts';
+import { placer } from '../core/owner.ts';
+import { inMonth, isOn, monthsCovered } from '../core/recurring.ts';
 import type { Book, Bucket, Category, Day, Month } from '../core/types.ts';
 import { useBook } from '../data/store.ts';
-import { Icon } from '../ui/Icons.tsx';
 import { dayName, monthLong, monthName, newestFirst, ruleText, whole, yuan } from '../ui/format.ts';
 import { useDesk, useToday } from '../ui/hooks.ts';
-import { Bar, Chip, cx, LinkRow, Panel, Roll, Sheet } from '../ui/parts.tsx';
-import { Tinted } from '../ui/pickers.tsx';
+import { CategoryIcon, hue, Icon } from '../ui/Icons.tsx';
+import { Bar, Chip, cx, LinkRow, Panel, Roll, Seg, Sheet } from '../ui/parts.tsx';
 import { EntryRow } from './Home.tsx';
 import { notYet } from './Recurring.tsx';
 
@@ -69,36 +67,78 @@ function Piles({ months, m, onPick, turn, latest }: { months: MonthSpent[]; m: M
   );
 }
 
+const percent = (share: number) => (share < 0.01 ? '<1' : String(Math.round(share * 100)));
+
+/** Where a point lies on the ring, `at` going round once from 0 at the top to 1. */
+const onRing = (at: number, r: number) => [50 + r * Math.sin(at * 2 * Math.PI), 50 - r * Math.cos(at * 2 * Math.PI)];
+const RING = 39.5, THICK = 17;
+
+/** The month as a ring: each category its share, with its icon where there is room. The list below holds the same as buttons. */
+function Ring({ all, picked, cats, onPick, children }: { all: Share[]; picked: string | null; cats: Map<string, Category>; onPick: (id: string) => void; children: ReactNode }) {
+  const gap = all.length > 1 ? 0.8 / (2 * Math.PI * RING) : 0;
+  let from = 0;
+  const parts = all.map((x) => { const a = from; from += x.share; return { ...x, a: a + gap / 2, b: Math.max(a + gap / 2 + 0.002, from - gap / 2) }; });
+  return (
+    <div className={cx('ring', picked && 'one')}>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <mask id="ring-in" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><circle className="ring-in" cx="50" cy="50" r={RING} pathLength={1} /></mask>
+        <g mask="url(#ring-in)">
+          {parts.map((x) => {
+            const [x1, y1] = onRing(x.a, RING), [x2, y2] = onRing(Math.min(x.b, x.a + 0.9999), RING), cat = cats.get(x.id);
+            return <path key={x.id} d={`M${x1} ${y1}A${RING} ${RING} 0 ${x.b - x.a > 0.5 ? 1 : 0} 1 ${x2} ${y2}`} className={cx(x.id === picked && 'on')} style={{ stroke: hue(cat) }} strokeWidth={THICK} onClick={() => onPick(x.id)} />;
+          })}
+        </g>
+      </svg>
+      {parts.filter((x) => x.share >= 0.065).map((x) => { const [left, top] = onRing((x.a + x.b) / 2, RING); return <span key={x.id} className={cx('ring-icon', x.id === picked && 'on')} style={{ left: `${left}%`, top: `${top}%` }}><CategoryIcon cat={cats.get(x.id)} size={19} width={1.7} /></span>; })}
+      <div className="ring-mid">{children}</div>
+    </div>
+  );
+}
+
 function Where({ book, m, now }: { book: Book; m: Month; now: Day }) {
   const cats = new Map(book.categories.map((c) => [c.id, c]));
-  const all = useMemo(() => {
-    const big = bigOf(book.categories), buckets = bucketsOf(book.categories);
-    const list = book.entries.filter((e) => !e.deleted && e.kind === 'expense' && monthOf(e.date) === m && bucketOf(e, buckets) !== 'fixed');
-    const total = sum(list.map(ownShare));
-    return [...Map.groupBy(list, (e) => big.get(e.categoryId) ?? e.categoryId)]
-      .map(([id, xs]) => { const spent = sum(xs.map(ownShare)); return { id, spent, share: total ? spent / total : 0 }; })
-      .sort((a, b) => b.spent - a.spent);
-  }, [book, m]);
+  const [scope, setScope] = useState<'change' | 'all'>('change');
+  const all = useMemo(() => shares(book, m, scope === 'all'), [book, m, scope]);
   const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const at = all.find((x) => x.id === picked) ?? all[0];
-  if (!at) return <Panel title="花在哪裡"><p className="none">這個月還沒有日常花費</p></Panel>;
-  const small = smallUse(book, at.id, m), top = small[0]?.spent || 1;
-  const list = open ? book.entries.filter((e) => !e.deleted && e.kind === 'expense' && e.categoryId === open && monthOf(e.date) === m).sort(newestFirst) : [];
-  const nameOf = (id: string) => (id === at.id && cats.get(id) && small.length > 1 ? `沒有細分的${cats.get(id)!.name}` : cats.get(id)?.name ?? '沒有分類');
+  const at = all.find((x) => x.id === picked) ?? null;
+  const place = useMemo(() => placer(book), [book]);
+  const pick = (id: string) => setPicked(id === picked ? null : id);
+  const list = open ? book.entries.filter((e) => !e.deleted && e.kind === 'expense' && e.categoryId === open && monthOf(e.date) === m && (scope === 'all' || place(e) !== 'fixed')).sort(newestFirst) : [];
+  const nameOf = (id: string) => (id === at?.id && cats.get(id) && at.small.length > 1 ? `沒有細分的${cats.get(id)!.name}` : cats.get(id)?.name ?? '沒有分類');
+  const top = at ? Math.max(...at.small.map((x) => x.spent), ...at.plans.map((x) => x.amount)) : 1;
   return (
-    <Panel title="花在哪裡" note="不含固定花費">
-      <div className="scroll-row where">
-        {all.map((x) => <button key={x.id} type="button" className="pill tall" aria-pressed={x.id === at.id} onClick={() => setPicked(x.id)}><Tinted cat={cats.get(x.id)} size={18} />{cats.get(x.id)?.name ?? '其他'}<span className="sub">{x.share < 0.01 ? '<1' : Math.round(x.share * 100)}%</span></button>)}
-      </div>
-      <div key={at.id} className="where-list">
-        {small.map((x) => (
-          <button key={x.categoryId} type="button" className="row" onClick={() => setOpen(x.categoryId)}>
-            <Chip cat={cats.get(x.categoryId) ?? cats.get(at.id)} />
-            <span className="row-main"><span className="use-line"><span>{nameOf(x.categoryId)}<span className="sub">　{x.count} 次</span></span><b>{whole(x.spent)}</b></span><Bar share={x.spent / top} /></span>
-          </button>
-        ))}
-      </div>
+    <Panel title="花在哪裡">
+      <Seg label="算哪些花費" options={[{ id: 'change', name: '不含固定' }, { id: 'all', name: '全部' }]} value={scope} onChange={setScope} />
+      {!all.length && <p className="none">這個月還沒有{scope === 'all' ? '' : '日常'}花費</p>}
+      {all.length > 0 && (
+        <>
+          <Ring key={scope} all={all} picked={at?.id ?? null} cats={cats} onPick={pick}>
+            <span className="sub">{at ? cats.get(at.id)?.name ?? '沒有分類' : scope === 'all' ? '全部花費' : '日常和旅遊'}</span>
+            <Roll value={at ? at.spent : sum(all.map((x) => x.spent))} />
+            <span className="sub">{at ? `${percent(at.share)}%` : `${all.length} 類`}</span>
+          </Ring>
+          <div className="ring-key" role="group" aria-label="看哪個分類">
+            {all.map((x) => <button key={x.id} type="button" aria-pressed={x.id === at?.id} aria-label={`${cats.get(x.id)?.name ?? '沒有分類'}，${percent(x.share)}%，${whole(x.spent)} 元`} onClick={() => pick(x.id)}><Chip cat={cats.get(x.id)} size={28} icon={16} /><span>{cats.get(x.id)?.name ?? '沒有分類'}</span><b>{percent(x.share)}%</b></button>)}
+          </div>
+        </>
+      )}
+      {at && (
+        <div key={at.id} className="where-list">
+          {at.small.map((x) => (
+            <button key={x.categoryId} type="button" className="row" onClick={() => setOpen(x.categoryId)}>
+              <Chip cat={cats.get(x.categoryId) ?? cats.get(at.id)} />
+              <span className="row-main"><span className="use-line"><span>{nameOf(x.categoryId)}<span className="sub">　{x.count} 次</span></span><b>{whole(x.spent)}</b></span><Bar share={x.spent / top} /></span>
+            </button>
+          ))}
+          {at.plans.map((x) => (
+            <div key={x.id} className="row">
+              <Chip cat={cats.get(at.id)} />
+              <span className="row-main"><span className="use-line"><span>{x.name}<span className="sub">　分期</span></span><b>{whole(x.amount)}</b></span><Bar share={x.amount / top} /></span>
+            </div>
+          ))}
+        </div>
+      )}
       <Sheet open={!!open} onClose={() => setOpen(null)} title={open ? `${nameOf(open)}，${monthName(m)}` : ''}>
         <div className="sheet-list">{list.map((e) => <EntryRow key={e.id} e={e} date={e.date === now ? '今天' : dayName(e.date)} />)}</div>
       </Sheet>
@@ -130,8 +170,8 @@ function Versus({ book, m, now }: { book: Book; m: Month; now: Day }) {
 /** 每個月固定: what comes back by itself, with yearly bills as a twelfth. */
 function Fixed({ book, m }: { book: Book; m: Month }) {
   const cats = new Map<string, Category>(book.categories.map((c) => [c.id, c]));
-  const items = book.recurring.filter((r) => !r.deleted && r.kind === 'expense' && r.bucket === 'fixed' && (!r.end || monthOf(r.end) >= m))
-    .map((r) => { const n = monthsCovered(r); return { key: r.id, cat: r.categoryId, name: r.name, note: n > 1 ? `${ruleText(r.rule)} ${yuan(r.amount)}` : ruleText(r.rule), each: n > 1 ? r.amount / n : r.rule.every === 'week' ? r.amount * inMonth({ ...r, start: `${m}-01`, end: undefined }, m).length : r.amount }; });
+  const items = book.recurring.filter((r) => !r.deleted && r.kind === 'expense' && r.bucket === 'fixed' && isOn(r, m))
+    .map((r) => { const n = monthsCovered(r); return { key: r.id, cat: r.categoryId, name: r.name, note: n > 1 ? `${ruleText(r.rule)} ${yuan(r.amount)}` : ruleText(r.rule), each: n > 1 ? r.amount / n : r.rule.every === 'week' ? r.amount * inMonth(r, m).length : r.amount }; });
   const inst = book.instalments.filter((i) => !i.deleted && dueIn(i, m) > 0).map((i) => ({ key: i.id, cat: i.categoryId, name: i.name, note: `分期，第 ${numberIn(i, m)} 期，共 ${i.count} 期`, each: dueIn(i, m) }));
   const list = [...items, ...inst].sort((a, b) => b.each - a.each);
   const found = useMemo(() => (book.entries.length ? notYet(book).length : 0), [book]);

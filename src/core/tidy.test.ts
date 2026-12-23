@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { starterCategories } from './categories.ts';
+import { entry, item } from './fixtures.ts';
+import { emptyBook, withChanges } from './rows.ts';
+import { tidy } from './tidy.ts';
+import type { Book, Entry, Payment } from './types.ts';
+
+const at = Date.parse('2026-12-23T10:00Z'), later = Date.parse('2027-02-01T00:00Z');
+const way = (id: string, type: string, over: object = {}) => ({ id, name: id, type, sortOrder: 0, createdAt: 1, updatedAt: 1, ...over }) as Payment;
+const book = (over: Partial<Book>): Book => ({ ...emptyBook(), categories: starterCategories(1), ...over });
+const done = (b: Book) => withChanges(b, tidy(b));
+const old = (e: Entry, more: object) => ({ ...e, ...more }) as Entry;
+
+describe('records of an earlier version', () => {
+  it('moves what went through a wallet to the card it charged', () => {
+    const b = done(book({
+      payments: [way('cash', 'cash'), way('card', 'card'), way('moon', 'card', { sortOrder: 5 }), way('line', 'wallet', { cardId: 'moon' }), way('apple', 'wallet', { cardId: 'gone' })],
+      entries: [entry('2026-12-01', 1, { paymentId: 'line', updatedAt: 70 }), entry('2026-12-01', 2, { paymentId: 'apple' }), entry('2026-12-01', 3, { paymentId: 'cash', updatedAt: 70 })],
+      recurring: [item({ amount: 1, paymentId: 'line', rule: { every: 'week', weekdays: [1] } })],
+    }));
+    expect(b.payments.filter((p) => !p.deleted).map((p) => p.id)).toEqual(['cash', 'card', 'moon']);
+    // One step newer than it was, so that an edit made elsewhere since then wins.
+    expect(b.entries.map((e) => [e.paymentId, e.updatedAt])).toEqual([['moon', 71], ['card', 1], ['cash', 70]]);
+    expect(b.recurring[0].paymentId).toBe('moon');
+    expect(tidy(b)).toEqual([]);
+  });
+
+  it('keeps only my own part of what was paid for others', () => {
+    const b = done(book({ entries: [old(entry('2026-12-01', 1950), { lent: [{ person: '甲', amount: 650 }, { person: '乙', amount: 650, returnedOn: '2026-12-02' }] })] }));
+    expect(b.entries[0].amount).toBe(650);
+    expect(b.entries[0]).not.toHaveProperty('lent');
+    expect(tidy(b)).toEqual([]);
+  });
+
+  it('takes water, power and gas for daily spending, unless that was set since', () => {
+    const cats = starterCategories(1).map(({ bucket, ...c }) => ({ ...c, ...(bucket && c.id !== 'home/utility' && { bucket }) }));
+    const power = item({ id: 'power', name: '電費', categoryId: 'home/utility', amount: 900, rule: { every: 'month', interval: 2, day: 5 }, createdAt: at, updatedAt: at });
+    const b = done(book({ categories: cats, recurring: [power] }));
+    expect(b.categories.find((c) => c.id === 'home/utility')).toMatchObject({ bucket: 'daily' });
+    expect(b.recurring[0].deleted).toBe(true);
+    expect(tidy(book({ recurring: [{ ...power, updatedAt: later }] }))).toEqual([]);
+  });
+
+  it('gives bills found in the records their real first and last day', () => {
+    const paid = (note: string, months: number[]) => months.map((m) => entry(`2026-${String(m).padStart(2, '0')}-05`, 500, { note, categoryId: 'subs/tool', source: 'import' }));
+    const found = (id: string, name: string, start: string) => item({ id, name, start, categoryId: 'subs/tool', amount: 500, rule: { every: 'month', interval: 1, day: 5 }, createdAt: at, updatedAt: at });
+    const wrong = entry('2026-12-05', 500, { id: 'rec-b', note: '舊的', source: 'recurring', recurringId: 'b', occurrence: '2026-12-05', updatedAt: 1 });
+    const b = book({
+      entries: [...paid('還在', [7, 8, 9, 10, 11, 12]), ...paid('舊的', [1, 2, 3, 4]), wrong, { ...wrong, id: 'kept', updatedAt: at }],
+      recurring: [found('a', '還在', '2027-01-01'), found('b', '舊的', '2026-05-01'), { ...found('c', '還在', '2027-01-01'), updatedAt: later }],
+    });
+    const after = done(b);
+    expect(after.recurring.map((r) => [r.start, r.end])).toEqual([['2026-07-05', undefined], ['2026-01-05', '2026-04-05'], ['2027-01-01', undefined]]);
+    expect(after.entries.filter((e) => e.deleted).map((e) => e.id)).toEqual(['rec-b']);
+    expect(tidy(after)).toEqual([]);
+  });
+
+  it('has nothing to do in a new book', () => expect(tidy(book({ payments: [way('cash', 'cash'), way('card', 'card')] }))).toEqual([]));
+});

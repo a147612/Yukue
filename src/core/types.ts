@@ -35,23 +35,13 @@ export interface Category extends Base {
 }
 
 export interface Payment extends Base {
-  /** 現金, 星海卡, LINE Pay, Apple Pay… */
+  /** 現金, 星海卡… LINE Pay and Apple Pay are the card they charge. */
   name: string;
-  type: 'cash' | 'card' | 'wallet';
-  /** For a wallet such as LINE Pay: the card that is charged in the end. */
-  cardId?: string;
+  type: 'cash' | 'card';
   /** Cards only: 結帳日, and the credit limit. */
   statementDay?: number;
   creditLimit?: number;
   sortOrder: number;
-}
-
-/** Part of an entry that someone else owes back. */
-export interface Lent {
-  person: string;
-  amount: number;
-  /** The day it was paid back; absent while it is still owed. */
-  returnedOn?: Day;
 }
 
 export type EntrySource = 'manual' | 'import' | 'recurring' | 'notice' | 'claude';
@@ -61,6 +51,7 @@ export interface Entry extends Base {
   date: Day;
   /** 'HH:mm' */
   time?: string;
+  /** What it cost me. */
   amount: number;
   /** A small category, or a big one when it is not sorted further. */
   categoryId: string;
@@ -73,7 +64,6 @@ export interface Entry extends Base {
   /** Set when a recurring item made it: which item, and for which day. */
   recurringId?: string;
   occurrence?: Day;
-  lent?: Lent[];
   tripId?: string;
   /** What was charged abroad. `amount` stays in 台幣. */
   foreign?: { currency: string; amount: number };
@@ -101,6 +91,7 @@ export interface Recurring extends Base {
   rule: Rule;
   /** auto: recorded without asking. ask: waits for a yes, and the amount can be changed. */
   mode: 'auto' | 'ask';
+  /** The first day it was paid, which may be long before it was added here, and the last if it has stopped. */
   start: Day;
   end?: Day;
   /** Days answered with 略過. */
@@ -120,6 +111,8 @@ export interface Instalment extends Base {
 /** The targets set in one month. They hold until a later month sets new ones. */
 export interface Budget extends Base {
   month: Month;
+  /** 總額: all that may go out in the month, fixed costs included. Absent: as much as comes in. */
+  total?: number;
   /** Expected income. Absent: worked out from recurring income and what came in. */
   income?: number;
   /** Put aside for travel each month. */
