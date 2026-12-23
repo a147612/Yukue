@@ -88,13 +88,13 @@ function Use({ u, cat, up, name, pace = PACE[u.pace], onClick }: { u: CategoryUs
   return onClick ? <button type="button" className={className} onClick={onClick}>{all}</button> : <div className={className}>{all}</div>;
 }
 
-/** What each big category usually takes: the mean of the last three months that have records. */
+/** What each category usually takes, a big one with its small ones: the mean of the last three months that have records. */
 function usual(book: Book, m: Month): Map<string, number> {
   const big = bigOf(book.categories), months = [1, 2, 3].map((n) => addMonths(m, -n));
   const live = book.entries.filter((e) => !e.deleted && e.kind === 'expense' && months.includes(monthOf(e.date)));
   const n = new Set(live.map((e) => monthOf(e.date))).size || 1;
   const out = new Map<string, number>();
-  for (const [id, list] of Map.groupBy(live, (e) => big.get(e.categoryId) ?? e.categoryId)) out.set(id, Math.round(sum(list.map(cost)) / n / 100) * 100);
+  for (const [id, list] of [...Map.groupBy(live, (e) => e.categoryId), ...Map.groupBy(live, (e) => big.get(e.categoryId) ?? e.categoryId)]) out.set(id, Math.round(sum(list.map(cost)) / n / 100) * 100);
   return out;
 }
 
@@ -112,7 +112,8 @@ function Targets({ book, now, s, fine: start, onDone }: { book: Book; now: Day; 
   const before = useMemo(() => { const xs = spentByMonth(book, addMonths(m, -1), 3).filter((x) => x.total > 0); return xs.length ? Math.round(sum(xs.map((x) => x.total)) / xs.length / 100) * 100 : 0; }, [book, m]);
   const income = useMemo(() => summarize({ ...book, budgets: [] }, now).income, [book, now]);
   const buckets = bucketsOf(book.categories);
-  const daily = bigs(book.categories).filter((c) => buckets.get(c.id) === 'daily');
+  // A small one that is daily under a big one that is not, such as 水電瓦斯 under 住家, gets a row of its own.
+  const daily = bigs(book.categories).flatMap((c) => (buckets.get(c.id) === 'daily' ? [c] : smalls(book.categories, c.id).filter((x) => buckets.get(x.id) === 'daily')));
   const plan = money(total), fund = fine ? money(travel) : 0;
   const toShare = sum([plan || income, -s.fixed, -s.reserve, -fund]);
   const given = sum(daily.map((c) => money(limits[c.id] ?? '')));
