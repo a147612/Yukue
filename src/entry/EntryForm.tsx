@@ -11,7 +11,7 @@ import { Icon, Tick } from '../ui/Icons.tsx';
 import { clock, dayNear, yuan } from '../ui/format.ts';
 import { calm } from '../ui/hooks.ts';
 import { cleanMoney, cx, group, money, MoneyInput, Seg, SureButton } from '../ui/parts.tsx';
-import { CategoryPicker, livePayments, PayPicker } from '../ui/pickers.tsx';
+import { CategoryPicker, livePayments, PayPicker, Tinted } from '../ui/pickers.tsx';
 import { say } from '../ui/toast.ts';
 
 interface Draft {
@@ -58,6 +58,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
     return list.filter((s) => !(fold(s.note) === fold(d.note) && s.amount === money(d.amount)));
   }, [book, now, expense, entry, due, d.note, d.amount, onTrip]);
 
+  const cats = useMemo(() => new Map(book.categories.map((c) => [c.id, c])), [book.categories]);
   const rename = (note: string) => {
     const more: Partial<Draft> = { note };
     if (!d.picked && note.trim()) {
@@ -120,7 +121,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
         <div className="scroll-row ideas" aria-label={d.note ? '記過的' : '最常記的'}>
           {ideas.map((s) => (
             <button key={s.note} type="button" className="pill" onClick={() => set({ note: s.note, amount: String(s.amount), categoryId: s.categoryId, picked: true, ...(s.paymentId && { paymentId: s.paymentId }) })}>
-              {s.note}<b>{yuan(s.amount)}</b>
+              <Tinted cat={cats.get(s.categoryId)} size={17} />{s.note}<b>{yuan(s.amount)}</b>
             </button>
           ))}
         </div>

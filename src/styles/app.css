@@ -327,7 +327,7 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .amount output span { display: inline-block; transform-origin: right bottom; animation: tap-in .2s var(--out) backwards; }
 .amount .empty { color: var(--sub); }
 @keyframes tap-in { from { opacity: .4; transform: translateY(7px); } }
-.ideas .pill { animation: rise .35s var(--out) backwards; }
+.ideas .pill { padding-left: 10px; animation: rise .35s var(--out) backwards; }
 .cat-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px 0; }
 .cat-grid button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; font-size: 11px; line-height: 15px; white-space: nowrap; color: var(--sub); }
 .cat-grid button[aria-pressed='true'] { color: var(--ink); font-weight: 500; }
