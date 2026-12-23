@@ -1,0 +1,51 @@
+import { useState } from 'react';
+import { useBook } from '../data/store.ts';
+import { useSync } from '../data/sync.ts';
+import { applyUpdate, checkUpdate, useUpdateReady } from '../data/update.ts';
+import { Icon } from '../ui/Icons.tsx';
+import type { UI_PATHS } from '../ui/iconPaths.ts';
+import { LinkRow, Panel, Seg, TopBar } from '../ui/parts.tsx';
+import { setTheme, useTheme } from '../ui/theme.ts';
+import { say } from '../ui/toast.ts';
+import { syncLine } from './Sync.tsx';
+
+const chip = (name: keyof typeof UI_PATHS) => <span className="chip"><Icon name={name} size={19} /></span>;
+
+export function Settings() {
+  const book = useBook(), theme = useTheme(), sync = useSync(), ready = useUpdateReady();
+  const [looking, setLooking] = useState(false);
+  const count = (xs: { deleted?: boolean }[]) => { const n = xs.filter((x) => !x.deleted).length; return n || ''; };
+  const look = async () => {
+    setLooking(true);
+    const found = await checkUpdate().catch(() => null);
+    setLooking(false);
+    say(found === null ? '現在連不上網路' : found ? '有新版本，下載好就會換上' : '已經是最新的了');
+  };
+  return (
+    <>
+      <TopBar title="設定" />
+      <div className="page-cols">
+        <Panel title="記帳">
+          <LinkRow href="/settings/recurring" icon={chip('repeat')} name="固定收支" note="房租、訂閱、薪資、每天的通勤" value={count(book.recurring)} />
+          <LinkRow href="/settings/instalments" icon={chip('card')} name="分期付款" value={count(book.instalments)} />
+          <LinkRow href="/cards" icon={chip('check')} name="對信用卡帳單" />
+          <LinkRow href="/owed" icon={chip('person')} name="誰還沒還" />
+        </Panel>
+        <Panel title="整理">
+          <LinkRow href="/settings/categories" icon={chip('tag')} name="分類" />
+          <LinkRow href="/settings/payments" icon={chip('card')} name="支付方式" value={count(book.payments)} />
+          <LinkRow href="/settings/data" icon={chip('down')} name="匯入和匯出" />
+          <LinkRow href="/settings/sync" icon={chip('cloud')} name="同步" note={syncLine(sync)} />
+          <LinkRow href="/settings/drive" icon={chip('up')} name="Google 雲端備份" note="每天自動存一份到你的雲端硬碟" />
+          <LinkRow href="/settings/links" icon={chip('repeat')} name="Claude 和捷徑" note="請 Claude 改帳、通知自動記帳、桌面小工具" />
+        </Panel>
+        <Panel title="外觀">
+          <Seg label="外觀" options={[{ id: 'auto', name: '跟著系統' }, { id: 'light', name: '淺色' }, { id: 'dark', name: '深色' }]} value={theme} onChange={setTheme} />
+        </Panel>
+        <Panel title="版本" note={__APP_VERSION__}>
+          <button type="button" className="add-row" disabled={looking} onClick={() => (ready ? applyUpdate() : void look())}>{ready ? '換上新版本' : looking ? '看看有沒有新的' : '檢查更新'}</button>
+        </Panel>
+      </div>
+    </>
+  );
+}

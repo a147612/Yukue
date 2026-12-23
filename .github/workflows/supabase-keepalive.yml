@@ -1,0 +1,27 @@
+name: Keep Supabase awake
+
+# The free plan pauses a project after 7 days without traffic, so this calls it
+# every 3 days with the public address and key from .env.
+on:
+  schedule:
+    - cron: '41 3 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Ping Supabase
+        run: |
+          set -a; . ./.env; set +a
+          if [ -z "$VITE_SUPABASE_URL" ]; then echo "No Supabase project yet"; exit 0; fi
+          code=$(curl -s -o /tmp/out -w '%{http_code}' -X POST \
+            "$VITE_SUPABASE_URL/rest/v1/rpc/keepalive" \
+            -H "apikey: $VITE_SUPABASE_PUBLISHABLE_KEY" \
+            -H "Content-Type: application/json" -d '{}')
+          echo "HTTP $code: $(cat /tmp/out)"
+          test "$code" = 200

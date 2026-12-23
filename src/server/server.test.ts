@@ -1,0 +1,188 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { starterCategories } from '../core/categories.ts';
+import { entry, item } from '../core/fixtures.ts';
+import { toRow, type Change } from '../core/rows.ts';
+import type { Entry, Payment } from '../core/types.ts';
+import { clockAt, handle, hashOf, type Env } from './server.ts';
+import { Desk, MemoryStore } from './store.ts';
+
+const CLAUDE = `yk_${'c'.repeat(40)}`, PHONE = `yk_${'p'.repeat(40)}`;
+const pay = (id: string, name: string, type: Payment['type'], sortOrder: number): Payment => ({ id, name, type, sortOrder, createdAt: 1, updatedAt: 1, ...(type === 'wallet' && { cardId: 'card' }) });
+
+let store: MemoryStore, env: Env;
+beforeEach(async () => {
+  store = new MemoryStore();
+  const seed: Change[] = [
+    ...starterCategories(1).map((rec) => ({ kind: 'category', rec }) as Change),
+    ...[pay('cash', '現金', 'cash', 0), pay('card', '星海卡', 'card', 1), pay('linepay', 'LINE Pay', 'wallet', 2)].map((rec) => ({ kind: 'payment', rec }) as Change),
+    ...[
+      entry('2026-12-01', 60000, { id: 'pay', kind: 'income', categoryId: 'salary', note: '薪資' }),
+      entry('2026-12-20', 110, { id: 'a', time: '12:10', categoryId: 'food/meal', note: '雞肉飯', paymentId: 'cash' }),
+      entry('2026-12-21', 110, { id: 'b', time: '12:20', categoryId: 'food/meal', note: '雞肉飯', paymentId: 'cash' }),
+      entry('2026-12-22', 65, { id: 'c', time: '15:00', categoryId: 'food', note: '小巷子' }),
+    ].map((rec) => ({ kind: 'entry', rec }) as Change),
+    { kind: 'recurring', rec: item({ id: 'rent', name: '房租', amount: 20000, categoryId: 'home/rent', rule: { every: 'month', interval: 1, day: 5 } }) },
+  ];
+  await store.put(seed.map((c) => toRow('u', c.kind, c.rec)));
+  const links = new Map([[await hashOf(CLAUDE), { uid: 'u', scope: 'claude' as const }], [await hashOf(PHONE), { uid: 'u', scope: 'phone' as const }]]);
+  env = { who: async (h) => links.get(h) ?? null, store: () => store, backup: null! };
+});
+
+const call = async (path: string, body?: unknown, headers: Record<string, string> = {}) =>
+  handle(new Request(`https://x.example/functions/v1/yukue/${path}`, body === undefined ? { headers } : { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers }), env);
+const rpc = async (method: string, params?: object) => (await call(`mcp/${CLAUDE}`, { jsonrpc: '2.0', id: 1, method, params })).json() as Promise<{ result: any; error?: { code: number } }>;
+const tool = async (name: string, args: object = {}) => { const { result } = await rpc('tools/call', { name, arguments: args }); return { text: result.content[0].text as string, bad: result.isError as boolean }; };
+const get = (id: string) => { const r = store.map.get(`entry ${id}`); return r && ({ id, ...r.data, deleted: r.deleted } as Entry); };
+const entries = () => [...store.map.values()].filter((r) => r.kind === 'entry' && !r.deleted);
+
+describe('links', () => {
+  it('lets each link do only its own thing', async () => {
+    expect((await call('mcp/yk_wrong', {})).status).toBe(401);
+    expect((await call(`mcp/yk_${'x'.repeat(40)}`, {})).status).toBe(401);
+    expect((await call(`mcp/${PHONE}`, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status).toBe(401);
+    expect((await call(`today/${CLAUDE}`)).status).toBe(401);
+    expect((await call(`today/${PHONE}`)).status).toBe(200);
+    expect((await call('today', undefined, { authorization: `Bearer ${PHONE}` })).status).toBe(200);
+    expect(await (await call('')).text()).toContain('ゆくえ');
+  });
+  it('answers bad input without breaking', async () => {
+    expect((await call(`mcp/${CLAUDE}`, '{')).status).toBe(400);
+    expect((await call(`quick/${PHONE}`, 'x')).status).toBe(400);
+    expect((await call(`mcp/${CLAUDE}`)).status).toBe(405);
+  });
+  it('keeps to the day in Taiwan', () => expect(clockAt(Date.parse('2026-12-23T16:05:00Z'))).toEqual({ day: '2026-12-24', time: '00:05' }));
+});
+
+describe('MCP', () => {
+  it('opens, lists its tools, and takes notifications in silence', async () => {
+    expect((await rpc('initialize', { protocolVersion: '2025-06-18' })).result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'yukue' } });
+    const { tools } = (await rpc('tools/list')).result;
+    expect(tools.map((t: { name: string }) => t.name)).toContain('overview');
+    for (const t of tools) expect(t).toMatchObject({ inputSchema: { type: 'object' }, annotations: { openWorldHint: false } });
+    expect((await call(`mcp/${CLAUDE}`, { jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202);
+    expect((await rpc('nope')).error?.code).toBe(-32601);
+  });
+
+  it('says how the month stands', async () => {
+    const { text } = await tool('overview');
+    expect(text).toContain('收入 60,000');
+    expect(text).toContain('固定花費 20,000');
+    expect(text).toContain('還能花 39,715');
+  });
+
+  it('finds, adds, changes and deletes, and takes each step back', async () => {
+    expect((await tool('list_entries', { category: '餐飲', from: '2026-12-21' })).text).toContain('2 entries');
+    const added = await tool('add_entries', { entries: [{ name: '雞肉飯', amount: 120, payment: '星海卡' }, { name: '聚餐', amount: 900, category: '餐飲/餐廳', lent: [{ person: '甲', amount: 300 }] }] });
+    expect(added.text).toContain('餐飲/飯麵便當, 星海卡');
+    expect(entries()).toHaveLength(6);
+
+    await tool('update_entries', { changes: [{ id: 'a', amount: 130, category: '火鍋', payment: null }] });
+    expect(get('a')).toMatchObject({ amount: 130, categoryId: 'food/hotpot', paymentId: null, note: '雞肉飯', time: '12:10' });
+    await tool('delete_entries', { ids: ['b'] });
+    expect(get('b')).toMatchObject({ deleted: true });
+
+    expect((await tool('undo_last')).text).toContain('刪了 1 筆');
+    expect(get('b')).toMatchObject({ deleted: false, amount: 110 });
+    await tool('undo_last');
+    expect(get('a')).toMatchObject({ amount: 110, categoryId: 'food/meal', paymentId: 'cash' });
+    await tool('undo_last');
+    expect(entries()).toHaveLength(4);
+    expect((await tool('undo_last')).text).toContain('沒有');
+  });
+
+  it('leaves alone what was changed by hand after it', async () => {
+    await tool('update_entries', { changes: [{ id: 'a', amount: 130 }, { id: 'b', amount: 130 }] });
+    const row = store.map.get('entry a')!;
+    await store.put([{ ...row, data: { ...row.data, amount: 140 }, updated_at: row.updated_at + 5000 }]);
+    expect((await tool('undo_last')).text).toContain('1 項後來又改過');
+    expect([get('a')!.amount, get('b')!.amount]).toEqual([140, 110]);
+  });
+
+  it('writes nothing when any part of a request is wrong', async () => {
+    const before = entries().length;
+    for (const [name, args] of [
+      ['add_entries', { entries: [{ name: '好的', amount: 1 }, { name: '壞的', amount: -5 }] }], ['add_entries', { entries: [{ name: '壞的', amount: 5, date: '2026-02-30' }] }],
+      ['update_entries', { changes: [{ id: 'nobody', amount: 5 }] }], ['add_entries', { entries: [{ name: 'x', amount: 5, category: '沒有這類' }] }], ['add_entries', { entries: [{ name: 'x', amount: 5, payment: '別家卡' }] }],
+      ['save_category', { category: '餐飲', delete: true }], ['save_category', { name: '火鍋', parent: '餐飲' }], ['delete_entries', { ids: [] }],
+    ] as const) expect((await tool(name, args)).bad, `${name} ${JSON.stringify(args)}`).toBe(true);
+    expect(entries()).toHaveLength(before);
+    expect([...store.map.values()].some((r) => r.kind === 'change_log')).toBe(false);
+  });
+
+  it('sorts every entry of one name, and new ones follow', async () => {
+    await tool('sort_name', { name: '小巷子', category: '餐飲/餐廳' });
+    expect(get('c')).toMatchObject({ categoryId: 'food/dine' });
+    expect((await tool('add_entries', { entries: [{ name: '小巷子', amount: 200 }] })).text).toContain('餐飲/餐廳');
+  });
+
+  it('knows a big category from a trip’s small one of the same name', async () => {
+    expect((await tool('list_entries', { category: '交通' })).bad).toBe(false);
+    expect((await tool('list_entries', { category: '旅遊/交通' })).bad).toBe(false);
+  });
+
+  it('sets targets for later months, or for one month only', async () => {
+    await tool('set_targets', { targets: { 餐飲: 9000, 娛樂: 2000 }, travel_fund: 3000 });
+    await tool('set_targets', { targets: { 餐飲: 12000 }, only_this_month: true });
+    const d = await Desk.open(store), at = (m: string) => d.book.budgets.find((b) => b.month === m);
+    expect(at('2026-12')).toMatchObject({ limits: { food: 12000, fun: 2000 }, travelFund: 3000 });
+    expect(at('2027-01')).toMatchObject({ limits: { food: 9000, fun: 2000 }, travelFund: 3000 });
+  });
+
+  it('adds a recurring bill that goes on from the one already recorded', async () => {
+    await tool('add_entries', { entries: [{ name: '電信費', amount: 599, category: '電信', date: '2026-12-14' }] });
+    expect((await tool('save_recurring', { name: '電信費', amount: 599, category: '帳單/電信', every: 'month', day: 14, mode: 'auto' })).text).toContain('from 2027-01-01');
+    const changed = await tool('save_recurring', { id: 'rent', amount: 21000 });
+    expect(changed.text).toContain('房租 21,000, 每 1 個月 5 日, auto');
+  });
+
+  it('moves entries on when their category goes', async () => {
+    await tool('save_category', { category: '餐飲/飯麵便當', delete: true });
+    expect(get('a')).toMatchObject({ categoryId: 'food' });
+    await tool('undo_last');
+    expect(get('a')).toMatchObject({ categoryId: 'food/meal' });
+  });
+
+  it('adds up by any cut', async () => {
+    expect((await tool('analyse', { by: 'name', from: '2026-12-01' })).text).toContain('雞肉飯: 220 (2, 77%)');
+    expect((await tool('analyse', { by: 'payment', from: '2026-12-01' })).text).toContain('現金: 220');
+    expect((await tool('get_setup')).text).toContain('房租 20,000');
+  });
+});
+
+describe('the phone', () => {
+  const notice = async (b: object) => (await call(`notice/${PHONE}`, b)).json() as Promise<{ saved: boolean; text: string }>;
+  const quick = async (text: string) => (await call(`quick/${PHONE}`, { text })).json() as Promise<{ saved: boolean; text: string }>;
+  const last = () => entries().map((r) => ({ id: r.id, ...r.data }) as unknown as Entry).at(-1)!;
+
+  it('records a payment told by the bank, to be looked at later', async () => {
+    const r = await notice({ app: '星海 Wallet', title: '消費通知', body: '您的信用卡於12/23 12:28在小巷子消費NT$320元' });
+    expect(r).toMatchObject({ saved: true });
+    expect(r.text).toMatch(/^記下了，小巷子 320 元。今天還能花/);
+    expect(last()).toMatchObject({ amount: 320, note: '小巷子', categoryId: 'food', paymentId: 'card', date: '2026-12-23', time: '12:28', source: 'notice', check: true });
+  });
+  it('counts one payment once when LINE Pay and the bank both tell of it', async () => {
+    await notice({ app: '星海 Wallet', body: '您的信用卡於12/23 12:28消費NT$55元' });
+    expect(await notice({ app: 'LINE', title: 'LINE Pay', body: '付款完成\n付款給 好喝茶飲\nNT$ 55' })).toMatchObject({ saved: false, text: '這筆剛剛記過了' });
+    expect(entries()).toHaveLength(5);
+    expect(last()).toMatchObject({ note: '好喝茶飲', paymentId: 'linepay', categoryId: 'food/tea' });
+  });
+  it('keeps what it could not read, and ignores the rest', async () => {
+    expect(await notice({ app: '星海 Wallet', body: '刷卡消費滿NT$3,000送100元' })).toMatchObject({ saved: false });
+    expect(await notice({ app: '星海 Wallet', body: '登入成功' })).toMatchObject({ saved: false });
+    expect(entries()).toHaveLength(4);
+    expect((await tool('list_unread_notices')).text.split('\n')).toHaveLength(1);
+  });
+  it('records a line spoken to a Shortcut', async () => {
+    expect((await quick('蜂蜜綠茶 65 現金')).text).toMatch(/^記下了，蜂蜜綠茶 65 元，手搖飲。今天還能花/);
+    expect(last()).toMatchObject({ amount: 65, categoryId: 'food/tea', paymentId: 'cash', time: '12:30' });
+    expect((await quick('雞肉飯')).text).toContain('雞肉飯 110 元');
+    expect(await quick('沒聽過的東西')).toMatchObject({ saved: false });
+    expect(await quick('')).toMatchObject({ saved: false });
+  });
+  it('gives the widget its numbers', async () => {
+    const t = await (await call(`today/${PHONE}`)).json();
+    expect(t).toMatchObject({ month: 12, day: 23, weekday: 3, planned: true, left: 39715, daysLeft: 9, spent: 285, waiting: 0 });
+    expect(t.days).toHaveLength(23);
+    expect([t.days[19], t.days[21], t.days[22]]).toEqual([110, 65, 0]);
+  });
+});

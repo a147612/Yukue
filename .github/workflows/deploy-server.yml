@@ -1,0 +1,112 @@
+name: Deploy the server
+
+# Puts ゆくえ's side of Supabase in place: the tables in supabase/migrations,
+# and the function `yukue` (Claude's connection, Shortcuts, the widget and the
+# Google Drive backup).
+#
+# One-time setup, see README: the project's address in .env, and an access
+# token as the secret SUPABASE_ACCESS_TOKEN of the environment "supabase",
+# which only the main branch may use. Until then this only builds.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/server/**'
+      - 'src/core/**'
+      - 'supabase/**'
+      - '.env'
+      - 'vite.server.config.ts'
+      - 'package-lock.json'
+      - '.github/workflows/deploy-server.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: supabase
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run server:build
+
+      - name: Look for the project and the token
+        id: ready
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          url=$(sed -n 's/^VITE_SUPABASE_URL=//p' .env | tr -d '[:space:]' | sed 's:/*$::')
+          ref=$(printf '%s' "$url" | sed -nE 's#^https://([a-z0-9]{20})\.supabase\.co$#\1#p')
+          if [ -z "$url" ]; then
+            echo "::warning title=Not deployed::No Supabase project in .env yet (README)."
+          elif [ -z "$ref" ]; then
+            echo "::error::VITE_SUPABASE_URL in .env should look like https://abcdefghijklmnopqrst.supabase.co"
+            exit 1
+          elif [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::warning title=Not deployed::Add the secret SUPABASE_ACCESS_TOKEN to the environment 'supabase' (README), then run this again."
+          else
+            { echo "url=$url"; echo "ref=$ref"; } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Update the tables
+        if: steps.ready.outputs.ref
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          URL: ${{ steps.ready.outputs.url }}
+          REF: ${{ steps.ready.outputs.ref }}
+        run: |
+          # Every file is safe to run again.
+          for f in supabase/migrations/*.sql; do
+            echo "$f"
+            code=$(sed "s#__SUPABASE_URL__#$URL#g" "$f" | jq -Rs '{query: .}' | curl -sS -o /tmp/sql.out -w '%{http_code}' -X POST \
+              "https://api.supabase.com/v1/projects/$REF/database/query" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' --data-binary @-)
+            case "$code" in 200|201) ;; *) echo "::error title=SQL failed ($code)::$f: $(head -c 500 /tmp/sql.out). The token needs Database: Read and write."; exit 1 ;; esac
+          done
+
+      - uses: supabase/setup-cli@v1
+        if: steps.ready.outputs.ref
+        with:
+          # Pinned: the flags change between major versions.
+          version: 3.6.0
+
+      - name: Deploy the function
+        if: steps.ready.outputs.ref
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: ${{ steps.ready.outputs.ref }}
+        # No JWT check in front of it: Claude, Shortcuts and Google's redirect
+        # have no Supabase sign-in. The function checks each caller itself.
+        run: supabase functions deploy yukue --remote="$REF" --no-verify-jwt --use-api --yes
+
+      - name: Check that it answers, and only to those it knows
+        if: steps.ready.outputs.ref
+        env:
+          URL: ${{ steps.ready.outputs.url }}
+        run: |
+          server="$URL/functions/v1/yukue"
+          for i in 1 2 3 4 5 6; do
+            body=$(curl -sS "$server" || true)
+            case "$body" in ゆくえ*) break ;; esac
+            echo "not answering yet ($i): ${body:0:200}"
+            sleep 10
+          done
+          case "$body" in ゆくえ*) ;; *) echo "::error::No answer from $server"; exit 1 ;; esac
+          wrong="yk_$(printf 'x%.0s' $(seq 40))"
+          for path in "mcp/$wrong" "quick/$wrong" "notice/$wrong" backup/run; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$server/$path" -H 'Content-Type: application/json' -d '{}')
+            [ "$code" = 401 ] || { echo "::error::$path gave $code without a link, not 401"; exit 1; }
+          done
+          echo "The server is up. Make a link in the app: 設定 › Claude 和捷徑." >> "$GITHUB_STEP_SUMMARY"

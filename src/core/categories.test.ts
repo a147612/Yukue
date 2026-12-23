@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { categoryUse, smallUse, summarize } from './budget.ts';
+import { bigOf, bucketsOf, categoryFor, guess, mixedNames, relevant, starterCategories } from './categories.ts';
+import { entry, sampleBook } from './fixtures.ts';
+import { suggest } from './suggest.ts';
+
+const cats = starterCategories(0);
+const TODAY = '2026-12-23';
+
+describe('big and small categories', () => {
+  it('starts with 14 big ones, each small one under one of them', () => {
+    const spending = cats.filter((c) => c.kind === 'expense'), big = spending.filter((c) => !c.parentId);
+    expect(big).toHaveLength(14);
+    expect(new Set(cats.map((c) => c.id)).size).toBe(cats.length);
+    for (const c of spending) expect(big.map((b) => b.id)).toContain(bigOf(cats).get(c.id));
+  });
+  it('takes the bucket of the big one unless a small one has its own', () => {
+    const b = bucketsOf(cats);
+    expect([b.get('home/rent'), b.get('learn/lesson'), b.get('learn/score'), b.get('trip/eat'), b.get('food/tea')]).toEqual(['fixed', 'fixed', 'daily', 'travel', 'daily']);
+  });
+});
+
+describe('guessing from the name', () => {
+  it.each([
+    ['牛肉鍋貼', 'food/meal'], ['麻辣鍋', 'food/hotpot'], ['巷口雞肉飯', 'food/meal'], ['珍珠奶茶', 'food/tea'], ['茶葉蛋', 'food/store'], ['韓式炸雞', 'food/fast'],
+    ['７－１１', 'food/store'], ['水費', 'home/utility'], ['水餃', 'food/meal'], ['Netflix', 'subs/media'], ['電影票', 'fun/film'], ['貓咪', null], ['', null],
+  ])('%s', (name, id) => expect(guess(name)).toBe(id));
+  it('keeps to the categories asked for, and reads everyday words as travel on a trip', () => {
+    expect(guess('牛肉麵', ['move'])).toBeNull();
+    expect(guess('味噌拉麵', ['trip'])).toBe('trip/eat');
+    expect(guess('地方電車', ['trip'])).toBeNull();
+  });
+});
+
+describe('names recorded before', () => {
+  const list = [
+    ...['2026-12-01', '2026-12-02', '2026-12-03'].map((d) => entry(d, 120, { note: '阿明小館', categoryId: 'food/meal', time: '12:00' })),
+    entry('2026-12-04', 480, { note: '拉麵', categoryId: 'food/dine' }),
+    entry('2026-12-10', 300, { note: '拉麵', categoryId: 'trip/eat' }),
+  ];
+  it('uses what was recorded, then the guess, then nothing', () => {
+    expect(categoryFor('阿明小館', list, cats)).toBe('food/meal');
+    expect(categoryFor('芋頭牛奶冰', list, cats)).toBe('food/sweet');
+    expect(categoryFor('阿華', list, cats)).toBeNull();
+  });
+  it('remembers one correction, also when it is made on an old record', () => {
+    const fixed = list.map((e, i) => (i === 0 ? { ...e, categoryId: 'food/dine', updatedAt: 9 } : e));
+    expect(categoryFor('阿明小館', fixed, cats)).toBe('food/dine');
+    expect(suggest(fixed, '阿明', { date: TODAY, time: '12:00' })[0]).toMatchObject({ categoryId: 'food/dine', amount: 120, count: 3 });
+  });
+  it('keeps trips and home apart', () => {
+    expect(categoryFor('拉麵', list, cats)).toBe('food/dine');
+    expect(categoryFor('拉麵', list, cats, true)).toBe('trip/eat');
+    expect(categoryFor('不知道', list, cats, true)).toBe('trip');
+    expect(suggest(relevant(list, cats, false), '拉麵', { date: TODAY, time: '12:00' })[0]).toMatchObject({ categoryId: 'food/dine', amount: 480 });
+  });
+  it('falls back to the big one when a small one was deleted', () => {
+    const without = cats.map((c) => (c.id === 'food/sweet' ? { ...c, deleted: true } : c));
+    expect(categoryFor('豆花', [], without)).toBe('food');
+  });
+  it('lists names kept under more than one category', () => {
+    expect(mixedNames(list)).toEqual([{ note: '拉麵', uses: [{ categoryId: 'food/dine', count: 1 }, { categoryId: 'trip/eat', count: 1 }] }]);
+  });
+});
+
+describe('budgets with small categories', () => {
+  const book = () => {
+    const b = sampleBook();
+    b.categories = cats;
+    b.budgets[0].limits = { food: 14000, 'food/tea': 800 };
+    b.entries = [entry('2026-12-02', 200, { categoryId: 'food/meal' }), entry('2026-12-03', 600, { categoryId: 'food/tea' }), entry('2026-12-04', 200, { categoryId: 'food' }), entry('2026-12-05', 999, { categoryId: 'move' }), entry('2026-12-06', 500, { categoryId: 'trip/eat' })];
+    return b;
+  };
+  it('counts small ones into the big target, and a cap on its own', () => {
+    expect(categoryUse(book(), TODAY).map((c) => [c.categoryId, c.spent])).toEqual([['food', 1000], ['food/tea', 600]]);
+  });
+  it('shows what a big one went to', () => {
+    expect(smallUse(book(), 'food', '2026-12')).toEqual([
+      { categoryId: 'food/tea', spent: 600, count: 1, share: 0.6 }, { categoryId: 'food/meal', spent: 200, count: 1, share: 0.2 }, { categoryId: 'food', spent: 200, count: 1, share: 0.2 }]);
+  });
+  it('keeps travel out of daily spending', () => expect(summarize(book(), TODAY).spent).toBe(1999));
+});

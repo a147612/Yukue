@@ -1,0 +1,258 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { bucketOf, summarize } from '../core/budget.ts';
+import { bucketsOf } from '../core/categories.ts';
+import { addDays, addMonths, dayIn, daysBetween, daysInMonth, monthOf, weekday } from '../core/dates.ts';
+import { ownShare, owedBy, sum } from '../core/money.ts';
+import { maybeSame } from '../core/notice.ts';
+import { due, entryFor, upcoming, type Due } from '../core/recurring.ts';
+import type { Book, Category, Day, Entry, Month } from '../core/types.ts';
+import { save, stamp, useBook, type Change } from '../data/store.ts';
+import { EntryForm } from '../entry/EntryForm.tsx';
+import { openEntry } from '../entry/sheet.ts';
+import { Icon, Tick } from '../ui/Icons.tsx';
+import { dayLong, dayName, dayNear, monthLong, newestFirst, WEEK, whole, yuan } from '../ui/format.ts';
+import { calm, useDesk, useToday } from '../ui/hooks.ts';
+import { MARKS, markOf, steps } from '../ui/marks.ts';
+import { Chip, cx, LinkRow, Panel, Roll } from '../ui/parts.tsx';
+import { Tinted } from '../ui/pickers.tsx';
+import { say } from '../ui/toast.ts';
+import { Split } from './Budget.tsx';
+
+export function Home() {
+  const book = useBook(), now = useToday(), desk = useDesk();
+  const s = useMemo(() => summarize(book, now), [book, now]);
+  const left = daysBetween(now, dayIn(monthOf(now), 31)) + 1;
+  const planned = s.income > 0;
+  const hero = (
+    <div className="hero">
+      {!desk && <span className="sub">{dayLong(now)}</span>}
+      <div>
+        <span className="hero-label">{planned ? '這個月還能花' : '這個月日常花了'}</span>
+        <Roll className="hero-num" value={planned ? s.remain : s.spent} />
+      </div>
+      {planned && (
+        <div className="hero-side">
+          <span><small>{s.todayLeft < 0 ? '今天多花了' : '今天還能花'}</small><Roll value={Math.abs(s.todayLeft)} /></span>
+          <span><small>離月底</small><b>{left} 天</b></span>
+        </div>
+      )}
+      {planned && s.travelSpent > s.travel && <a className="hero-note" href="#/analysis">旅遊另外花了 {whole(s.travelSpent)}{s.travel > 0 && `，比旅遊基金多 ${whole(s.travelSpent - s.travel)}`}，沒從這裡扣</a>}
+    </div>
+  );
+  const owed = owedBy(book.entries);
+  const owedRow = owed.length > 0 && (
+    <Panel className="slim"><LinkRow href="/owed" icon={<span className="chip"><Icon name="person" size={19} /></span>} name={`${owed.map((o) => o.person).slice(0, 3).join('、')}${owed.length > 3 ? ` 等 ${owed.length} 人` : ''}還沒還`} value={yuan(sum(owed.map((o) => o.total)))} /></Panel>
+  );
+  if (desk) {
+    return (
+      <div className="cols-3">
+        <div className="col">{hero}<Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} />{owedRow}{planned && <Split s={s} />}<Soon book={book} now={now} /></div>
+        <Calendar book={book} now={now} perDay={s.daily / daysInMonth(s.month)} />
+        <Panel title="記一筆" className="form-panel"><EntryForm /></Panel>
+      </div>
+    );
+  }
+  return <div className="col">{hero}<Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} />{owedRow}<Calendar book={book} now={now} perDay={s.daily / daysInMonth(s.month)} /><Soon book={book} now={now} /></div>;
+}
+
+/** 先做這幾件事: what a new book still needs before 「還能花」 means anything. */
+function Begin({ book }: { book: Book }) {
+  const any = (xs: { deleted?: boolean }[]) => xs.some((x) => !x.deleted);
+  const todo = [
+    !any(book.entries) && { href: '/settings/data', icon: 'down' as const, name: '搬以前的紀錄進來', note: '罐頭記帳匯出的檔案可以直接用' },
+    !any(book.recurring) && { href: '/settings/recurring', icon: 'repeat' as const, name: '加上固定收支', note: '薪資、房租、訂閱，會先從還能花的錢扣掉' },
+    !any(book.budgets) && { href: '/budget', icon: 'budget' as const, name: '設每個月的目標', note: '設一次，之後每個月自動延續' },
+  ].filter((x) => x !== false);
+  if (!todo.length) return null;
+  return <Panel title="開始之前">{todo.map((t) => <LinkRow key={t.href} href={t.href} icon={<span className="chip"><Icon name={t.icon} size={19} /></span>} name={t.name} note={t.note} />)}</Panel>;
+}
+
+/** 通知記的: recorded from a notification, and not looked at yet. */
+function Checks({ book, now }: { book: Book; now: Day }) {
+  const [gone, setGone] = useState<Record<string, 'yes' | 'no'>>({});
+  const list = useMemo(() => book.entries.filter((e) => e.check && !e.deleted).sort(newestFirst), [book.entries]);
+  const cats = new Map(book.categories.map((c) => [c.id, c])), ways = new Map(book.payments.map((p) => [p.id, p.name]));
+  if (!list.length) return null;
+  const looked = ({ check: _, ...e }: Entry): Entry => e;
+  const answer = (es: Entry[], yes: boolean) => {
+    setGone((g) => ({ ...g, ...Object.fromEntries(es.map((e) => [e.id, yes ? 'yes' : 'no'])) }));
+    setTimeout(() => {
+      const { undo } = save(es.map((e) => ({ kind: 'entry', rec: yes ? looked(e) : { ...e, deleted: true } })));
+      setGone({});
+      const what = es.length > 1 ? `${es.length} 筆` : `${es[0].note ? `「${es[0].note}」` : '這筆'} ${yuan(es[0].amount)} 元`;
+      say(yes ? `確認了，${what}` : `拿掉了${what}`, undo);
+    }, calm() ? 0 : 460);
+  };
+  const ready = list.filter((e) => e.amount > 0);
+  return (
+    <section aria-label="通知記的，等你看過" className="pending">
+      {list.slice(0, 3).map((e) => {
+        const twin = maybeSame(e, book.entries), g = gone[e.id], name = e.note || cats.get(e.categoryId)?.name || '一筆消費';
+        const about = !e.amount && e.foreign ? `${e.foreign.currency} ${yuan(e.foreign.amount)}，補上台幣金額` : twin ? `和你記的「${twin.note || '一筆'}」一樣金額，是同一筆嗎？` : `${ways.get(e.paymentId ?? '') ?? e.notice?.from ?? ''}，${dayNear(e.date, now)} ${e.time ?? ''}，通知記的`;
+        return (
+          <div key={e.id} className={cx('ask', g && `ask-${g}`)}>
+            <button type="button" className="ask-body" onClick={() => openEntry({ is: 'edit', entry: e })}>
+              <Chip cat={cats.get(e.categoryId)} size={40} icon={21} />
+              <span className="row-main"><span>{name}{e.amount > 0 && `　${yuan(e.amount)} 元`}</span><span className="sub">{about}</span></span>
+            </button>
+            <button type="button" className="round big soft" aria-label={`拿掉 ${name}`} disabled={!!g} onClick={() => answer([e], false)}><Icon name="close" size={18} width={1.6} /></button>
+            <button type="button" className="round big ink" aria-label={`確認 ${name}`} disabled={!!g} onClick={() => (e.amount ? answer([e], true) : openEntry({ is: 'edit', entry: e }))}>{g === 'yes' ? <Tick size={20} /> : <Icon name="check" size={20} width={1.9} />}</button>
+          </div>
+        );
+      })}
+      {list.length > 3 && <div className="ask-rest"><span className="sub">通知還記了 {list.length - 3} 筆</span>{ready.length > 0 && <button type="button" className="pill" onClick={() => answer(ready, true)}>全部確認</button>}</div>}
+    </section>
+  );
+}
+
+/** 等你確認: planned items that ask first. */
+function Pending({ book, now }: { book: Book; now: Day }) {
+  const [gone, setGone] = useState<Record<string, 'yes' | 'no'>>({});
+  const list = useMemo(() => due(book.recurring, book.entries, now).ask.toReversed(), [book, now]);
+  const cats = new Map(book.categories.map((c) => [c.id, c]));
+  const keyOf = (d: Due) => `${d.item.id} ${d.date}`;
+  if (!list.length) return null;
+
+  const answer = (ds: Due[], yes: boolean) => {
+    setGone((g) => ({ ...g, ...Object.fromEntries(ds.map((d) => [keyOf(d), yes ? 'yes' : 'no'])) }));
+    setTimeout(() => {
+      const at = stamp();
+      // Several days of one item go into one change of that item.
+      const changes: Change[] = yes
+        ? ds.map((d) => ({ kind: 'entry', rec: entryFor(d, at) }))
+        : [...Map.groupBy(ds, (d) => d.item)].map(([item, xs]) => ({ kind: 'recurring', rec: { ...item, skipped: [...(item.skipped ?? []), ...xs.map((x) => x.date)].filter((d) => d > addDays(now, -120)) } }));
+      const { undo } = save(changes);
+      setGone({});
+      const what = ds.length > 1 ? `${ds.length} 筆` : ds[0].item.name;
+      say(yes ? `記下了，${what} ${yuan(sum(ds.map((d) => d.item.amount)))} 元` : `略過了 ${what}`, undo);
+    }, calm() ? 0 : 460);
+  };
+  const shown = list.slice(0, 3), rest = list.slice(3);
+  return (
+    <section aria-label="等你確認" className="pending">
+      {shown.map((d) => {
+        const g = gone[keyOf(d)];
+        return (
+          <div key={keyOf(d)} className={cx('ask', g && `ask-${g}`)}>
+            <button type="button" className="ask-body" onClick={() => openEntry({ is: 'due', due: d })}>
+              <Chip cat={cats.get(d.item.categoryId)} size={40} icon={21} />
+              <span className="row-main"><span>{d.item.name}　{yuan(d.item.amount)} 元</span><span className="sub">{dayNear(d.date, now)}，要記嗎？</span></span>
+            </button>
+            <button type="button" className="round big soft" aria-label={`略過 ${d.item.name}`} disabled={!!g} onClick={() => answer([d], false)}><Icon name="close" size={18} width={1.6} /></button>
+            <button type="button" className="round big ink" aria-label={`記下 ${d.item.name}`} disabled={!!g} onClick={() => answer([d], true)}>{g === 'yes' ? <Tick size={20} /> : <Icon name="check" size={20} width={1.9} />}</button>
+          </div>
+        );
+      })}
+      {rest.length > 0 && (
+        <div className="ask-rest"><span className="sub">還有 {rest.length} 筆</span><button type="button" className="pill" onClick={() => answer(list, false)}>全部略過</button><button type="button" className="pill" onClick={() => answer(list, true)}>全部記下</button></div>
+      )}
+    </section>
+  );
+}
+
+function Calendar({ book, now, perDay }: { book: Book; now: Day; perDay: number }) {
+  const [m, setM] = useState<Month>(monthOf(now));
+  const [back, setBack] = useState(false);
+  const [open, setOpen] = useState<Day | null>(null);
+  const cats = useMemo(() => new Map(book.categories.map((c) => [c.id, c])), [book.categories]);
+  const byDay = useMemo(() => {
+    const list = book.entries.filter((e) => !e.deleted && monthOf(e.date) === m);
+    return Map.groupBy(list.sort(newestFirst), (e) => e.date);
+  }, [book.entries, m]);
+  const buckets = useMemo(() => bucketsOf(book.categories), [book.categories]);
+  const dailyOf = (d: Day) => sum((byDay.get(d) ?? []).filter((e) => e.kind === 'expense' && bucketOf(e, buckets) === 'daily').map(ownShare));
+  const s = steps(perDay);
+  const first = weekday(`${m}-01`), count = daysInMonth(m);
+  const weeks = Array.from({ length: Math.ceil((first + count) / 7) }, (_, w) =>
+    Array.from({ length: 7 }, (_, i) => { const n = w * 7 + i - first + 1; return n >= 1 && n <= count ? dayIn(m, n) : null; }));
+  const total = sum([...byDay.keys()].map(dailyOf));
+  const turn = (n: number) => { setBack(n < 0); setOpen(null); setM(addMonths(m, n)); };
+
+  return (
+    <section className="panel cal">
+      <header className="panel-head">
+        <h2>{monthLong(m, now)}</h2>
+        <span className="sub">日常花了 {whole(total)}</span>
+        <span className="turn">
+          <button type="button" className="round clear" aria-label="上個月" onClick={() => turn(-1)}><Icon name="back" size={18} width={1.6} /></button>
+          <button type="button" className="round clear" aria-label="下個月" onClick={() => turn(1)}><Icon name="next" size={18} width={1.6} /></button>
+        </span>
+      </header>
+      <div className="week-names" aria-hidden="true">{WEEK.map((w) => <span key={w}>{w}</span>)}</div>
+      <div key={m} className={cx('month', back && 'back')}>
+        {weeks.map((days, w) => {
+          const here = days.includes(open) ? open : null;
+          return (
+            <div key={w}>
+              <div className="week">
+                {days.map((d, i) => {
+                  if (!d) return <span key={i} />;
+                  const spent = dailyOf(d), k = markOf(spent, s), later = d > now;
+                  return (
+                    <button key={i} type="button" className={cx('day', later && 'later', d === now && 'today')} aria-expanded={d === open} aria-label={`${dayName(d)}，花了 ${whole(spent)} 元`} onClick={() => setOpen(d === open ? null : d)}>
+                      <svg viewBox="-1 -1 26 26" aria-hidden="true"><path key={k} d={MARKS[k]} className={k ? 'mark' : 'mark none'} style={{ animationDelay: `${(w * 7 + i) * 14}ms` }} /></svg>
+                      <span>{+d.slice(8)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <Fold>{here && <DayList key={here} day={here} now={now} list={byDay.get(here) ?? []} cats={cats} />}</Fold>
+            </div>
+          );
+        })}
+      </div>
+      <Legend s={s} />
+    </section>
+  );
+}
+
+/** Opens and closes in place. What was inside stays there while it closes. */
+function Fold({ children }: { children: ReactNode }) {
+  const [kept, setKept] = useState(children);
+  if (children && children !== kept) setKept(children);
+  return <div className={cx('fold', !!children && 'open')} inert={!children}><div>{children || kept}</div></div>;
+}
+
+function DayList({ day, now, list, cats }: { day: Day; now: Day; list: Entry[]; cats: Map<string, Category> }) {
+  const spent = sum(list.filter((e) => e.kind === 'expense').map(ownShare));
+  return (
+    <section className="day-list" aria-label={dayName(day)}>
+      <header><span>{dayLong(day)}</span><span>{whole(spent)} 元</span></header>
+      {list.map((e) => <EntryRow key={e.id} e={e} cat={cats.get(e.categoryId)} />)}
+      {!list.length && <p>{day > now ? '還沒到這天' : '這天沒有花錢'}</p>}
+      <button type="button" className="add-here" onClick={() => openEntry({ is: 'new', date: day })}><Icon name="plus" size={18} width={1.6} />記在{dayNear(day, now)}</button>
+    </section>
+  );
+}
+
+export function EntryRow({ e, cat, date }: { e: Entry; cat?: Category; date?: string }) {
+  const lent = e.lent?.length ? `幫${e.lent.map((l) => l.person).join('、')}先付 ${yuan(sum(e.lent.map((l) => l.amount)))}` : '';
+  const name = e.note || cat?.name || '沒有分類';
+  return (
+    <button type="button" className="entry" onClick={() => openEntry({ is: 'edit', entry: e })}>
+      <Tinted cat={cat} />
+      <span className="entry-name"><span>{name}</span><span className="sub">{[date, lent || (e.note ? cat?.name : ''), !date && e.time].filter(Boolean).join('　')}</span></span>
+      <span className="entry-amt">{e.kind === 'income' ? '+' : ''}{yuan(ownShare(e))}</span>
+    </button>
+  );
+}
+
+const Legend = ({ s }: { s: [number, number, number] }) => (
+  <div className="legend">
+    {['沒花錢', `不到 ${yuan(s[0])}`, `不到 ${yuan(s[1])}`, `不到 ${yuan(s[2])}`, '更多'].map((t, k) =>
+      <span key={k}><svg viewBox="-1 -1 26 26" aria-hidden="true"><path d={MARKS[k]} className={k ? 'mark' : 'mark none'} /></svg>{t}</span>)}
+  </div>
+);
+
+/** 接下來會扣: what is planned for the next three weeks. */
+function Soon({ book, now }: { book: Book; now: Day }) {
+  const list = upcoming(book.recurring, now).slice(0, 4), cats = new Map(book.categories.map((c) => [c.id, c]));
+  if (!list.length) return null;
+  return (
+    <Panel title="接下來會扣">
+      {list.map((d) => (
+        <LinkRow key={`${d.item.id}${d.date}`} href="/settings/recurring" icon={<Chip cat={cats.get(d.item.categoryId)} />} name={d.item.name} note={`${dayName(d.date)}，${daysBetween(now, d.date)} 天後`} value={yuan(d.item.amount)} />
+      ))}
+    </Panel>
+  );
+}

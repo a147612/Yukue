@@ -1,0 +1,8 @@
+# Settings for the Supabase CLI. Only the Edge Function is managed here; the
+# tables are in supabase/migrations.
+project_id = "yukue"
+
+[functions.yukue]
+# Claude, Shortcuts and the widget come with a personal link, not a sign-in.
+# The function checks it itself.
+verify_jwt = false

@@ -1,0 +1,186 @@
+import { fold } from './text.ts';
+import type { Bucket, Category, Entry } from './types.ts';
+
+type Small = [id: string, name: string, bucket?: Bucket];
+type Big = { id: string; name: string; bucket: Bucket; small: Small[] };
+
+/**
+ * 大分類和小分類. Budgets sit on the big ones; the small ones show what the
+ * money went to. The ids are fixed, so a phone and a computer that both start
+ * from nothing end up with one set, and a rename keeps its records.
+ */
+export const EXPENSE_TREE: Big[] = [
+  { id: 'food', name: '餐飲', bucket: 'daily', small: [['meal', '飯麵便當'], ['tea', '手搖飲'], ['dine', '餐廳'], ['hotpot', '火鍋'], ['light', '健康餐'], ['store', '超商超市'], ['snack', '滷味鹹酥雞'], ['fast', '速食炸雞'], ['cafe', '早餐咖啡'], ['sweet', '甜點零食'], ['drink', '箱裝飲料'], ['bar', '酒']] },
+  { id: 'move', name: '交通', bucket: 'daily', small: [['commute', '通勤'], ['taxi', '計程車'], ['rail', '高鐵台鐵']] },
+  { id: 'goods', name: '日用品', bucket: 'daily', small: [['clean', '清潔衛生'], ['house', '居家用品'], ['misc', '雜貨']] },
+  { id: 'wear', name: '服飾美容', bucket: 'daily', small: [['clothes', '衣服'], ['shoes', '鞋子'], ['care', '保養品'], ['hair', '剪髮']] },
+  { id: 'gear', name: '3C', bucket: 'daily', small: [['part', '配件'], ['device', '設備']] },
+  { id: 'fun', name: '娛樂', bucket: 'daily', small: [['live', '演唱會與偶像'], ['game', '遊戲'], ['film', '電影'], ['party', '唱歌聚會'], ['lottery', '彩券']] },
+  { id: 'learn', name: '學習', bucket: 'fixed', small: [['lesson', '鋼琴課'], ['score', '樂器樂譜', 'daily']] },
+  { id: 'health', name: '醫療', bucket: 'daily', small: [['visit', '看診'], ['drug', '藥品'], ['check', '健檢']] },
+  { id: 'gift', name: '人情', bucket: 'daily', small: [['present', '禮物'], ['treat', '請客'], ['donate', '捐款']] },
+  { id: 'trip', name: '旅遊', bucket: 'travel', small: [['ride', '交通'], ['stay', '住宿'], ['cash', '換現金'], ['ticket', '門票活動'], ['shop', '購物伴手禮'], ['eat', '吃喝'], ['net', '網路保險']] },
+  { id: 'home', name: '住家', bucket: 'fixed', small: [['rent', '房租'], ['utility', '水電瓦斯']] },
+  { id: 'bill', name: '帳單', bucket: 'fixed', small: [['phone', '電信'], ['insure', '保險'], ['tax', '稅']] },
+  { id: 'subs', name: '訂閱', bucket: 'fixed', small: [['tool', 'AI 與工具'], ['media', '影音'], ['member', '會員']] },
+  { id: 'other', name: '其他', bucket: 'daily', small: [] },
+];
+export const INCOME_NAMES: [id: string, name: string][] = [['salary', '薪資'], ['bonus', '獎金'], ['aid', '補助'], ['prize', '中獎'], ['in', '其他收入']];
+
+/** The categories a new book starts with. */
+export function starterCategories(at: number): Category[] {
+  let sortOrder = 0;
+  const make = (id: string, name: string, more: Partial<Category>): Category =>
+    ({ id, name, kind: 'expense', sortOrder: sortOrder++, createdAt: at, updatedAt: at, ...more });
+  return [
+    ...EXPENSE_TREE.flatMap((b) => [
+      make(b.id, b.name, { bucket: b.bucket }),
+      ...b.small.map(([id, name, bucket]) => make(`${b.id}/${id}`, name, { parentId: b.id, ...(bucket && { bucket }) })),
+    ]),
+    ...INCOME_NAMES.map(([id, name]) => make(id, name, { kind: 'income' })),
+  ];
+}
+
+/** Each category's big one; a big one's is itself. */
+export const bigOf = (cats: Category[]): Map<string, string> => new Map(cats.map((c) => [c.id, c.parentId ?? c.id]));
+
+/** Where each category's money comes from. A small one without its own follows its big one. */
+export function bucketsOf(cats: Category[]): Map<string, Bucket> {
+  const own = new Map(cats.map((c) => [c.id, c.bucket]));
+  return new Map(cats.map((c) => [c.id, c.bucket ?? own.get(c.parentId ?? '') ?? 'daily']));
+}
+
+/**
+ * Words that give a new name away, by small category. Only everyday words and
+ * chains found all over Taiwan: this file is public. A shop of one's own is
+ * learned from the records instead.
+ */
+const WORDS: Record<string, string> = {
+  'food/meal': '飯 麵 便當 餃 粥 米粉 米粉湯 冬粉 粿 油飯 飯糰 羹 鍋貼 涼麵 意麵 牛肉湯 牛肉麵 小吃 外送 義大利麵 抄手 八方雲集',
+  'food/tea': '茶 奶茶 綠茶 紅茶 青茶 鮮奶茶 奶蓋 珍奶 手搖 果汁 五十嵐 清心福全 可不可 麻古 迷客夏 得正 龜記 大苑子 comebuy coco都可 茶湯會 春水堂',
+  'food/dine': '餐廳 壽司 拉麵 牛排 排餐 燒肉 烤肉 韓式 泰式 越式 日式 印度 熱炒 居酒屋 鐵板燒 鰻魚飯 定食 吃到飽 自助餐廳 聚餐 壽司郎 藏壽司 爭鮮 すき家 瓦城 饗食天堂 大戶屋 福勝亭 丸龜',
+  'food/hotpot': '鍋 火鍋 麻辣鍋 小火鍋 壽喜燒 涮涮鍋 麻辣燙 鍋燒 薑母鴨 羊肉爐 石二鍋 築間 涮乃葉',
+  'food/light': '健康餐 沙拉 舒肥 水煮餐 低卡',
+  'food/store': '超商 超市 便利商店 茶葉蛋 販賣機 休息站 全家 7-11 711 小七 萊爾富 ok超商 全聯 家樂福 美廉社 lopia lawson',
+  'food/snack': '滷味 鹹酥雞 鹽酥雞 雞排 香腸 鴨頭 炸物 宵夜 臭豆腐',
+  'food/fast': '漢堡 披薩 pizza 炸雞 薯條 速食 麥當勞 肯德基 摩斯 漢堡王 達美樂 必勝客 頂呱呱 subway',
+  'food/cafe': '早餐 早午餐 三明治 吐司 蛋餅 豆漿 麵包 咖啡 拿鐵 美式 抓餅 麥味登 美而美 星巴克 路易莎 cama 85度c',
+  'food/sweet': '蛋糕 甜點 甜甜圈 布丁 豆花 餅乾 零食 冰淇淋 霜淇淋 冰 剉冰 蛋塔 巧克力 大福 鬆餅 糖果 洋芋片',
+  'food/drink': '礦泉水 可樂 汽水 整箱 箱裝 烏龍茶一箱 運動飲料',
+  'food/bar': '酒 啤酒 紅酒 威士忌 調酒 酒吧 清酒 燒酎',
+  'move/commute': '公車 捷運 通勤 悠遊卡 一卡通 月票 youbike ubike 停車 加油 油錢',
+  'move/taxi': '計程車 uber 小黃 taxi 55688',
+  'move/rail': '高鐵 台鐵 火車 客運 統聯',
+  'goods/clean': '衛生紙 洗衣 洗衣精 洗衣球 洗碗精 清潔劑 垃圾袋 牙膏 牙刷 洗髮精 沐浴乳 口罩 濕紙巾',
+  'goods/house': '收納 衣架 電風扇 除濕 枕頭 棉被 床單 毛巾 燈泡 濾芯 五金 鍋具 餐具 傢俱 家具 ikea 宜得利 無印良品',
+  'goods/misc': '雜貨 文具 電池 大創 daiso 小北百貨 寶雅',
+  'wear/clothes': '衣服 上衣 外套 褲 裙 襪 內衣 帽 uniqlo gu zara net',
+  'wear/shoes': '鞋',
+  'wear/care': '乳液 保養 防曬 面膜 化妝 精華 洗面乳 護手霜 香水',
+  'wear/hair': '剪髮 剪頭髮 染髮 燙髮 理髮 髮廊 護髮',
+  'gear/part': '充電 傳輸線 滑鼠 鍵盤 耳機 airpods 保護貼 手機殼 記憶卡 隨身碟 行動電源 轉接',
+  'gear/device': '手機 電腦 筆電 平板 iphone ipad mac 螢幕 相機 手錶 switch ps5',
+  'fun/live': '演唱會 演出 應援 周邊 週邊 海報 粉絲 見面會 會場 抖內',
+  'fun/game': '遊戲 steam dlc 課金 儲值 點數',
+  'fun/film': '電影 影城 爆米花 威秀 秀泰',
+  'fun/party': '唱歌 ktv 錢櫃 好樂迪 密室 桌遊 夾娃娃 保齡球 展覽',
+  'fun/lottery': '彩券 樂透 大樂透 威力彩 刮刮樂 bingo 賓果 今彩',
+  'learn/lesson': '鋼琴課 學費 課程 補習 家教',
+  'learn/score': '樂譜 鋼琴 吉他 琴弦 琴椅 節拍器',
+  'health/visit': '診所 看診 掛號 醫院 牙醫 復健 看醫生',
+  'health/drug': '藥 藥局 口罩一盒 維他命 保健食品 ok繃 棉花棒',
+  'health/check': '健檢 健康檢查',
+  'gift/present': '禮物 生日 紅包 禮金 奠儀 卡片 花束',
+  'gift/treat': '請客',
+  'gift/donate': '捐款 捐贈',
+  'trip/ride': '機票 船票 租車 纜車 jrpass 西瓜卡 suica 機場 新幹線',
+  'trip/stay': '住宿 飯店 旅館 酒店 民宿 hotel 東橫 apa 青旅 airbnb',
+  'trip/cash': '日幣 換匯 外幣 換錢 韓元 美金',
+  'trip/ticket': '門票 滑雪 御守 樂園 博物館 一日遊',
+  'trip/shop': '伴手禮 免稅 藥妝 唐吉訶德',
+  'trip/net': 'esim 網卡 不便險 旅平險 漫遊',
+  'home/rent': '房租 租金 管理費 房貸',
+  'home/utility': '電費 水費 瓦斯 瓦斯費',
+  'bill/phone': '電信 電話費 網路費 手機費 中華電信 台灣大哥大 遠傳',
+  'bill/insure': '保險 保費',
+  'bill/tax': '稅 所得稅 牌照稅 燃料稅 地價稅 房屋稅',
+  'subs/tool': 'claude chatgpt github icloud notion adobe google one',
+  'subs/media': 'netflix spotify youtube yt disney kkbox 動畫瘋 apple music',
+  'subs/member': '會員 年費 uber one costco 酷澎',
+};
+/** On a trip these words sort by what they are for there. */
+const ON_TRIP: Record<string, string> = { food: 'trip/eat', move: 'trip/ride', goods: 'trip/shop', wear: 'trip/shop', gear: 'trip/shop', fun: 'trip/ticket', bill: 'trip/net' };
+
+const LOOKUP = Object.entries(WORDS).flatMap(([id, words]) => words.split(' ').map((w) => ({ id, big: id.split('/')[0], word: fold(w) })));
+
+/**
+ * Guesses the category of a name never recorded before. The longest word it
+ * holds decides, and of two as long the later one, since what a thing is comes
+ * last in Chinese: 牛肉鍋貼 is 鍋貼. With `within`, only those big categories.
+ */
+export function guess(note: string, within?: readonly string[]): string | null {
+  const name = fold(note);
+  let best: { id: string; big: string; word: string; end: number } | null = null;
+  for (const w of LOOKUP) {
+    // A trip's own words are looked at together with everyday ones.
+    if (within && !within.includes(w.big) && !(within.includes('trip') && ON_TRIP[w.big])) continue;
+    const at = name.lastIndexOf(w.word);
+    // Short Latin words must stand alone, or `net` would be found in `netflix`.
+    if (at < 0 || (/^[a-z0-9-]{1,4}$/.test(w.word) && name !== w.word)) continue;
+    const end = at + w.word.length;
+    if (!best || w.word.length > best.word.length || (w.word.length === best.word.length && end > best.end)) best = { ...w, end };
+  }
+  if (!best) return null;
+  return within && !within.includes(best.big) ? ON_TRIP[best.big] : best.id;
+}
+
+/**
+ * The category each name was last given, so one correction is enough. What was
+ * changed last counts, and among records made at once the newest day.
+ */
+export function learned(entries: Entry[]): Map<string, string> {
+  const last = new Map<string, Entry>();
+  const later = (a: Entry, b: Entry) => a.updatedAt - b.updatedAt || (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? ''));
+  for (const e of entries) {
+    const name = fold(e.note);
+    if (e.deleted || !name) continue;
+    const key = `${e.kind} ${name}`, before = last.get(key);
+    if (!before || later(e, before) > 0) last.set(key, e);
+  }
+  return new Map([...last].map(([k, e]) => [k, e.categoryId]));
+}
+
+/**
+ * The records to learn from: those of trips while on one, and otherwise the
+ * rest, so ramen in Sapporo does not turn ramen at home into travel.
+ */
+export function relevant(entries: Entry[], cats: Category[], onTrip: boolean): Entry[] {
+  const buckets = bucketsOf(cats);
+  return entries.filter((e) => ((e.bucket ?? buckets.get(e.categoryId)) === 'travel') === onTrip);
+}
+
+/** 輸入名稱時帶出大小分類: what it was given last time, or else a guess. Null when there is nothing to go by. */
+export function categoryFor(note: string, entries: Entry[], cats: Category[], onTrip = false): string | null {
+  const usable = new Set(cats.filter((c) => !c.deleted).map((c) => c.id));
+  const known = learned(relevant(entries, cats, onTrip)).get(`expense ${fold(note)}`);
+  const id = known && usable.has(known) ? known : onTrip ? guess(note, ['trip']) ?? 'trip' : guess(note);
+  if (!id) return null;
+  return usable.has(id) ? id : usable.has(id.split('/')[0]) ? id.split('/')[0] : null;
+}
+
+export interface Mixed {
+  note: string;
+  /** Most used first. */
+  uses: { categoryId: string; count: number }[];
+}
+
+/** Names recorded under more than one category, to be put right together. */
+export function mixedNames(entries: Entry[]): Mixed[] {
+  const live = entries.filter((e) => !e.deleted && e.kind === 'expense' && e.note.trim());
+  return [...Map.groupBy(live, (e) => fold(e.note)).values()]
+    .map((list) => ({
+      note: list[0].note.trim(),
+      uses: [...Map.groupBy(list, (e) => e.categoryId)].map(([categoryId, xs]) => ({ categoryId, count: xs.length })).sort((a, b) => b.count - a.count),
+    }))
+    .filter((m) => m.uses.length > 1);
+}

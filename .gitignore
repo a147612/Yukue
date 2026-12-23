@@ -1,0 +1,8 @@
+node_modules
+dist
+supabase/functions/*/bundle.js
+*.local
+*.tsbuildinfo
+# 真實的記帳資料不進 repo
+*.csv
+/private/

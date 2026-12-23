@@ -1,0 +1,138 @@
+/**
+ * The records ゆくえ keeps. Every record syncs on its own, newest change wins,
+ * so nothing here holds a value that can be worked out from other records.
+ * Amounts are 台幣元, with at most two decimals.
+ */
+
+/** 'YYYY-MM-DD', the day on the phone's own clock. */
+export type Day = string;
+/** 'YYYY-MM' */
+export type Month = string;
+
+export interface Base {
+  id: string;
+  createdAt: number;
+  updatedAt: number;
+  deleted?: boolean;
+}
+
+/**
+ * Where money goes before 「這個月還能花」 is worked out.
+ * fixed 固定花費, daily 日常, travel 旅遊 (paid from the travel fund).
+ */
+export type Bucket = 'fixed' | 'daily' | 'travel';
+
+export interface Category extends Base {
+  name: string;
+  kind: 'expense' | 'income';
+  /** Set on a small category: the big one it belongs to. There are two levels, no more. */
+  parentId?: string;
+  /** Absent on a small one: the same as its big one. On a big one: daily. */
+  bucket?: Bucket;
+  /** Id of a category that came with the app, to borrow its icon. */
+  icon?: string;
+  sortOrder: number;
+}
+
+export interface Payment extends Base {
+  /** 現金, 星海卡, LINE Pay, Apple Pay… */
+  name: string;
+  type: 'cash' | 'card' | 'wallet';
+  /** For a wallet such as LINE Pay: the card that is charged in the end. */
+  cardId?: string;
+  /** Cards only: 結帳日, and the credit limit. */
+  statementDay?: number;
+  creditLimit?: number;
+  sortOrder: number;
+}
+
+/** Part of an entry that someone else owes back. */
+export interface Lent {
+  person: string;
+  amount: number;
+  /** The day it was paid back; absent while it is still owed. */
+  returnedOn?: Day;
+}
+
+export type EntrySource = 'manual' | 'import' | 'recurring' | 'notice' | 'claude';
+
+export interface Entry extends Base {
+  kind: 'expense' | 'income';
+  date: Day;
+  /** 'HH:mm' */
+  time?: string;
+  amount: number;
+  /** A small category, or a big one when it is not sorted further. */
+  categoryId: string;
+  /** null: not known, as in every record from the old app. */
+  paymentId: string | null;
+  note: string;
+  source: EntrySource;
+  /** Overrides the category's bucket for this one entry. */
+  bucket?: Bucket;
+  /** Set when a recurring item made it: which item, and for which day. */
+  recurringId?: string;
+  occurrence?: Day;
+  lent?: Lent[];
+  tripId?: string;
+  /** What was charged abroad. `amount` stays in 台幣. */
+  foreign?: { currency: string; amount: number };
+  /** Written from a notification: which app sent it, and its words. */
+  notice?: { from: string; text: string };
+  /** Recorded without anyone looking. Counts as spent, and asks to be looked at. */
+  check?: boolean;
+  /** The day it was ticked off against a card statement. */
+  reconciledOn?: Day;
+}
+
+/** day and month count from 1; weekdays from 0 (Sunday). Day 31 means the last day in shorter months. */
+export type Rule =
+  | { every: 'week'; weekdays: number[] }
+  | { every: 'month'; interval: number; day: number }
+  | { every: 'year'; month: number; day: number };
+
+export interface Recurring extends Base {
+  name: string;
+  kind: 'expense' | 'income';
+  amount: number;
+  categoryId: string;
+  paymentId: string | null;
+  bucket: Bucket;
+  rule: Rule;
+  /** auto: recorded without asking. ask: waits for a yes, and the amount can be changed. */
+  mode: 'auto' | 'ask';
+  start: Day;
+  end?: Day;
+  /** Days answered with 略過. */
+  skipped?: Day[];
+}
+
+export interface Instalment extends Base {
+  name: string;
+  total: number;
+  count: number;
+  /** The month of the first instalment. */
+  firstMonth: Month;
+  categoryId: string;
+  paymentId: string;
+}
+
+/** The targets set in one month. They hold until a later month sets new ones. */
+export interface Budget extends Base {
+  month: Month;
+  /** Expected income. Absent: worked out from recurring income and what came in. */
+  income?: number;
+  /** Put aside for travel each month. */
+  travelFund: number;
+  /** Category id to monthly target. A small category can have a cap of its own inside its big one. */
+  limits: Record<string, number>;
+}
+
+export interface Book {
+  entries: Entry[];
+  categories: Category[];
+  payments: Payment[];
+  recurring: Recurring[];
+  instalments: Instalment[];
+  budgets: Budget[];
+}
