@@ -1,5 +1,5 @@
 import { learned } from './categories.ts';
-import { daysBetween, isWeekend } from './dates.ts';
+import { daysBetween } from './dates.ts';
 import { fold } from './text.ts';
 import type { Day, Entry } from './types.ts';
 
@@ -12,8 +12,6 @@ export interface Suggestion {
   count: number;
 }
 
-const minutes = (t?: string) => (t ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : null);
-
 /** The value seen most, the later one on a tie. */
 function usual<T>(newestFirst: T[]): T {
   const n = new Map<T, number>();
@@ -23,28 +21,22 @@ function usual<T>(newestFirst: T[]): T {
 
 /**
  * 輸入過的帶出來. With text: names that hold it, those that start with it
- * first. Without: what is usually recorded around this time of day.
- * Something recorded 60 days ago counts half as much as today. The category is
+ * first. Without: what is recorded most, whatever the time of day. Something
+ * recorded 120 days ago counts half as much as today. The category is
  * the one the name was last given, so correcting it once is enough. Pass the
  * records that `relevant` picks for being on a trip or not.
  */
-export function suggest(entries: Entry[], text: string, at: { date: Day; time: string }, limit = 6): Suggestion[] {
+export function suggest(entries: Entry[], text: string, now: Day, limit = 6): Suggestion[] {
   const category = learned(entries);
-  const want = fold(text), nowMin = minutes(at.time)!;
+  const want = fold(text);
   const groups = new Map<string, { list: Entry[]; score: number }>();
   for (const e of entries) {
     if (e.deleted || e.kind !== 'expense' || e.source === 'recurring' || !e.note.trim()) continue;
     const name = fold(e.note);
     if (want && !name.includes(want)) continue;
-    const age = Math.max(0, daysBetween(e.date, at.date));
-    let score = 0.5 ** (age / 60);
-    if (!want) {
-      const t = minutes(e.time);
-      if (t === null) continue;
-      const gap = Math.min(Math.abs(t - nowMin), 1440 - Math.abs(t - nowMin));
-      if (gap > 150) continue;
-      score *= (1 - gap / 200) * (isWeekend(e.date) === isWeekend(at.date) ? 1 : 0.5);
-    } else if (name.startsWith(want)) score *= 3;
+    const age = Math.max(0, daysBetween(e.date, now));
+    let score = 0.5 ** (age / 120);
+    if (want && name.startsWith(want)) score *= 3;
     const g = groups.get(name) ?? { list: [], score: 0 };
     g.list.push(e);
     g.score += score;

@@ -86,30 +86,29 @@ function PhoneSteps({ token }: { token: string }) {
   const item = (id: NonNullable<typeof at>, name: string, note: string) => <LinkRow name={name} note={note} open={at === id} onClick={() => setAt(at === id ? null : id)} />;
   return (
     <>
-      <p className="note">這條連結只顯示這一次。三個都要用的話，在這頁一次做完；離開之後要用，就再建立一條。</p>
+      <p className="note">下面三樣都貼這一個網址。它只顯示這一次，離開這頁之後還要用，就再建立一條。</p>
+      <Copy text={serverUrl('phone', token)} what="貼到捷徑">複製網址</Copy>
       {item('quick', '記一筆的捷徑', '說或打「雞肉飯 110」就記，小工具和動作按鈕都用它')}
       {at === 'quick' && (
         <>
           <ol className="steps">
             <li>打開「捷徑」，新增一個捷徑，取名「記一筆」。</li>
             <li>加入「要求輸入」，預設答案選「捷徑輸入」，這樣從小工具點常記的會先幫你填好。</li>
-            <li>加入「取得 URL 內容」，網址貼上下面這條。展開之後，方法選 POST，要求內文選 JSON，加一個文字欄位，名稱 text，內容選上一步的文字。</li>
+            <li>加入「取得 URL 內容」，網址貼上剛才複製的。展開之後，方法選 POST，要求內文選 JSON，加一個文字欄位，名稱 text，內容選上一步的文字。</li>
             <li>加入「取得字典值」，取 text 的值，再加入「顯示通知」顯示它。</li>
             <li>想按一下就記：「設定 › 動作按鈕」選「捷徑」，指定「記一筆」。</li>
           </ol>
-          <Copy text={serverUrl('quick', token)} what="貼到「取得 URL 內容」">複製網址</Copy>
         </>
       )}
       {item('notice', '消費通知自動記帳', '銀行 App 或 LINE Pay 一通知就記，之後在首頁確認')}
       {at === 'notice' && (
         <>
           <ol className="steps">
-            <li>打開「捷徑 › 自動化」，新增一個，選「通知」。</li>
-            <li>App 選你的銀行 App，選「立即執行」。LINE Pay 的通知再做一個，App 選 LINE，並且只在標題或內容有「LINE Pay」時執行。</li>
-            <li>動作加入「取得 URL 內容」，網址貼上下面這條，方法選 POST，要求內文選 JSON。</li>
+            <li>打開「捷徑」，新增一個捷徑，按「編輯」，從「自動化」裡加入「通知」。</li>
+            <li>App 選你的銀行 App。LINE Pay 的通知再做一個，App 選 LINE，並且只在標題或內容有「LINE Pay」時執行。</li>
+            <li>動作加入「取得 URL 內容」，網址貼上剛才複製的，方法選 POST，要求內文選 JSON。</li>
             <li>加四個文字欄位：app 直接打 App 的名字；title、subtitle、body 分別選通知的標題、副標題、內容。</li>
           </ol>
-          <Copy text={serverUrl('notice', token)} what="貼到「取得 URL 內容」">複製網址</Copy>
           <p className="note">優惠、帳單和退款的通知不會記。銀行和 LINE Pay 都通知同一筆時，只會記一次，都算信用卡。</p>
         </>
       )}
@@ -119,9 +118,9 @@ function PhoneSteps({ token }: { token: string }) {
           <ol className="steps">
             <li>在 App Store 裝免費的 Scriptable。</li>
             <li>按下面的按鈕複製程式，在 Scriptable 按右上角的 ＋ 貼上，取名 ゆくえ。</li>
-            <li>長按桌面，加入 Scriptable 的小工具，小的、中的或鎖定畫面的都可以。長按小工具選「編輯」，Script 選 ゆくえ。</li>
+            <li>長按桌面，加入 Scriptable 的小工具，小的、中的、大的或鎖定畫面的都可以。長按小工具選「編輯」，Script 選 ゆくえ。</li>
           </ol>
-          <button type="button" className="save" onClick={() => void copy(script.replace('__LINK__', serverUrl('today', token)), '貼到 Scriptable')}>複製小工具的程式</button>
+          <button type="button" className="save" onClick={() => void copy(script.replace('__LINK__', serverUrl('phone', token)), '貼到 Scriptable')}>複製小工具的程式</button>
           <p className="note">點小工具會打開「記一筆」捷徑，所以先把上面的「記一筆的捷徑」做好。中的和大的有常記的按鈕，點了會先填好讓你看過再送出。中的想看每天的圓點，在小工具的 Parameter 填「月曆」。</p>
         </>
       )}

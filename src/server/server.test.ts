@@ -200,6 +200,14 @@ describe('the phone', () => {
     expect(t.days).toHaveLength(23);
     expect([t.days[19], t.days[21], t.days[22]]).toEqual([110, 65, 0]);
   });
+  it('does all of it at one address', async () => {
+    expect(await (await call(`phone/${PHONE}`)).json()).toMatchObject({ title: '這個月還能花' });
+    expect(await (await call(`phone/${PHONE}`, { text: '雞肉飯 120' })).json()).toMatchObject({ saved: true });
+    expect(last()).toMatchObject({ amount: 120, source: 'manual' });
+    expect(await (await call(`phone/${PHONE}`, { app: '星海 Wallet', title: '消費通知', body: '您的信用卡於12/23 12:28在小巷子消費NT$320元' })).json()).toMatchObject({ saved: true });
+    expect(last()).toMatchObject({ amount: 320, source: 'notice' });
+    expect((await call(`phone/${CLAUDE}`)).status).toBe(401);
+  });
   it('says 超支 everywhere once the month is over, and nothing about today', async () => {
     await tool('set_targets', { total: 20000 });
     const t = await (await call(`today/${PHONE}`)).json();

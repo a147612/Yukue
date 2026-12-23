@@ -47,13 +47,13 @@ describe('names recorded before', () => {
   it('remembers one correction, also when it is made on an old record', () => {
     const fixed = list.map((e, i) => (i === 0 ? { ...e, categoryId: 'food/dine', updatedAt: 9 } : e));
     expect(categoryFor('阿明小館', fixed, cats)).toBe('food/dine');
-    expect(suggest(fixed, '阿明', { date: TODAY, time: '12:00' })[0]).toMatchObject({ categoryId: 'food/dine', amount: 120, count: 3 });
+    expect(suggest(fixed, '阿明', TODAY)[0]).toMatchObject({ categoryId: 'food/dine', amount: 120, count: 3 });
   });
   it('keeps trips and home apart', () => {
     expect(categoryFor('拉麵', list, cats)).toBe('food/dine');
     expect(categoryFor('拉麵', list, cats, true)).toBe('trip/eat');
     expect(categoryFor('不知道', list, cats, true)).toBe('trip');
-    expect(suggest(relevant(list, cats, false), '拉麵', { date: TODAY, time: '12:00' })[0]).toMatchObject({ categoryId: 'food/dine', amount: 480 });
+    expect(suggest(relevant(list, cats, false), '拉麵', TODAY)[0]).toMatchObject({ categoryId: 'food/dine', amount: 480 });
   });
   it('falls back to the big one when a small one was deleted', () => {
     const without = cats.map((c) => (c.id === 'food/sweet' ? { ...c, deleted: true } : c));

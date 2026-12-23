@@ -59,7 +59,7 @@ export async function fromNotice(d: Desk, input: { app?: string; title?: string;
 /** 說一句就記. */
 export async function fromLine(d: Desk, line: string, now: Clock): Promise<{ saved: boolean; text: string }> {
   const q = readQuick(line.slice(0, 200), now.day, d.book.payments);
-  const known = q.note ? suggest(d.book.entries.filter((e) => e.kind === 'expense'), q.note, { date: now.day, time: now.time }, 1).find((s) => s.note.replace(/\s/g, '') === q.note.replace(/\s/g, '')) : undefined;
+  const known = q.note ? suggest(d.book.entries.filter((e) => e.kind === 'expense'), q.note, now.day, 1).find((s) => s.note.replace(/\s/g, '') === q.note.replace(/\s/g, '')) : undefined;
   const amount = q.amount ?? known?.amount ?? null;
   if (!amount) return { saved: false, text: q.note ? `「${q.note}」要多少錢？再說一次，最後加上金額` : '聽不出金額，再說一次，例如「雞肉飯 110」' };
   const at = d.stamp();
@@ -81,20 +81,12 @@ export interface Today {
   /** What was spent on each day of the month so far. */
   days: number[];
   waiting: number;
-  /** What is usually written down around this time, for a button each. */
+  /** What is written down most, for a button each. */
   quick: { name: string; amount: number }[];
 }
 
-/** The four most likely ones for now, made up to four with those of other times of day. */
-function quickOnes(d: Desk, now: Clock): Today['quick'] {
-  const mine = relevant(byHand(d.book, now.day), d.book.categories, false), out = new Map<string, { name: string; amount: number }>();
-  for (const time of [now.time, '08:30', '12:30', '18:30']) for (const s of suggest(mine, '', { date: now.day, time }, 4)) if (out.size < 4 && !out.has(s.note)) out.set(s.note, { name: s.note, amount: s.amount });
-  return [...out.values()];
-}
-
 /** What the widget shows. */
-export function todayFor(d: Desk, clock: Clock): Today {
-  const now = clock.day;
+export function todayFor(d: Desk, now: Day): Today {
   const s = summarize(d.book, now), m = monthOf(now), n = +now.slice(8);
   const days = Array<number>(n).fill(0), place = placer(d.book);
   for (const e of d.book.entries) {
@@ -107,6 +99,6 @@ export function todayFor(d: Desk, clock: Clock): Today {
     month: +m.slice(5), day: n, weekday: new Date(`${now}T00:00Z`).getUTCDay(), planned,
     left: Math.round(planned ? s.remain : s.spent), today: Math.round(s.todayLeft), daysLeft: daysBetween(now, dayIn(m, 31)) + 1, spent: Math.round(s.spent), days: days.map(Math.round),
     waiting: due(d.book.recurring, d.book.entries, now).ask.length + d.book.entries.filter((e) => e.check && !e.deleted).length,
-    quick: quickOnes(d, clock),
+    quick: suggest(relevant(byHand(d.book, now), d.book.categories, false), '', now, 4).map((s) => ({ name: s.note, amount: s.amount })),
   };
 }

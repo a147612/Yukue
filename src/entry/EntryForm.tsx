@@ -54,9 +54,9 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
 
   const ideas = useMemo(() => {
     if (!expense || (entry && fold(d.note) === fold(entry.note)) || due) return [];
-    const list = suggest(relevant(d.note.trim() ? book.entries : byHand(book, now), book.categories, onTrip), d.note, { date: d.date, time: d.time || clock() }, 6);
+    const list = suggest(relevant(d.note.trim() ? book.entries : byHand(book, now), book.categories, onTrip), d.note, now, d.note.trim() ? 6 : 8);
     return list.filter((s) => !(fold(s.note) === fold(d.note) && s.amount === money(d.amount)));
-  }, [book, now, expense, entry, due, d.note, d.date, d.time, d.amount, onTrip]);
+  }, [book, now, expense, entry, due, d.note, d.amount, onTrip]);
 
   const rename = (note: string) => {
     const more: Partial<Draft> = { note };
@@ -117,7 +117,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
       </div>
       <input className="field" aria-label={expense ? '花在哪裡' : '從哪裡來'} placeholder={expense ? '花在哪裡？' : '從哪裡來？'} value={d.note} onChange={(e) => rename(e.target.value)} enterKeyHint="done" autoComplete="off" />
       {ideas.length > 0 && (
-        <div className="scroll-row ideas" aria-label={d.note ? '記過的' : '這個時間常記的'}>
+        <div className="scroll-row ideas" aria-label={d.note ? '記過的' : '最常記的'}>
           {ideas.map((s) => (
             <button key={s.note} type="button" className="pill" onClick={() => set({ note: s.note, amount: String(s.amount), categoryId: s.categoryId, picked: true, ...(s.paymentId && { paymentId: s.paymentId }) })}>
               {s.note}<b>{yuan(s.amount)}</b>

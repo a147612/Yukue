@@ -15,7 +15,7 @@ export function newToken(): string {
 async function hashOf(token: string): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
-export const serverUrl = (route: 'mcp' | 'notice' | 'quick' | 'today', token: string): string => `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/yukue/${route}/${token}`;
+export const serverUrl = (route: 'mcp' | 'phone', token: string): string => `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/yukue/${route}/${token}`;
 
 export async function listLinks(): Promise<Link[]> {
   const { data, error } = await cloud().from('links').select('id,scope,name,created_at,last_used_at').order('created_at', { ascending: false });

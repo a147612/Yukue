@@ -5,7 +5,8 @@ import { callTool, TOOLS } from './tools.ts';
 
 // One small stateless server for everything that is not the app itself:
 //   /mcp/<link>    Claude, over MCP's Streamable HTTP: one JSON-RPC POST, one JSON answer.
-//   /notice, /quick, /today    Shortcuts and the widget on the phone.
+//   /phone                     Shortcuts and the widget on the phone: one address for all of them.
+//   /notice, /quick, /today    The same, one by one, for what was set up before 0.3.1.
 //   /backup/…    the copy in Google Drive, see backup.ts.
 // A link ends in a long random token made in the app. Only its SHA-256 is
 // stored, and deleting it in the app cuts the connection at once. A phone link
@@ -75,14 +76,14 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   const parts = new URL(req.url).pathname.split('/').filter(Boolean);
   const at = parts.indexOf('backup');
   if (at >= 0) return backup(req, parts.slice(at + 1), env.backup);
-  const route = parts.findLast((p) => ['mcp', 'notice', 'quick', 'today'].includes(p));
+  const route = parts.findLast((p) => ['mcp', 'phone', 'notice', 'quick', 'today'].includes(p));
   if (!route) return req.method === 'GET' ? new Response('ゆくえ\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8', ...CORS } }) : none(404);
 
   const token = tokenOf(req, parts.at(-1)!), who = token ? await env.who(await hashOf(token)) : null;
   if (!who || who.scope !== (route === 'mcp' ? 'claude' : 'phone')) return json({ error: '這條連結不能用：可能已經刪掉，或複製時少了幾個字。到ゆくえ的設定再建立一條。' }, 401);
   const store = env.store(who.uid), now = clockAt(store.now()), open = () => Desk.open(store);
 
-  if (route === 'today') return req.method === 'GET' ? json(todayFor(await open(), now)) : none(405);
+  if (route === 'today' || (route === 'phone' && req.method === 'GET')) return req.method === 'GET' ? json(todayFor(await open(), now.day)) : none(405);
   // Nothing is ever sent on its own, so there is no stream to open.
   if (req.method === 'DELETE') return none(204);
   if (req.method !== 'POST') return none(405);
@@ -93,7 +94,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
 
   if (route !== 'mcp') {
     const b = (body && typeof body === 'object' ? body : {}) as Record<string, string>, d = await open();
-    return json(route === 'notice' ? await fromNotice(d, b, now) : await fromLine(d, String(b.text ?? ''), now));
+    return json(route === 'notice' || (route === 'phone' && b.text === undefined) ? await fromNotice(d, b, now) : await fromLine(d, String(b.text ?? ''), now));
   }
   const out: object[] = [];
   for (const m of Array.isArray(body) ? body : [body]) { const r = m && typeof m === 'object' ? await rpc(m as Rpc, open, now) : null; if (r) out.push(r); }

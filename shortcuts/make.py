@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Writes 記一筆.shortcut, unsigned. A Mac signs it: shortcuts sign --mode anyone -i <file> -o <file>.
+"""Writes the iPhone shortcuts, unsigned. A Mac on macOS 27 or later signs them, since an older
+one drops the automation: shortcuts sign --mode anyone --input <file> --output <file>.
 
-Nobody's link is inside: the 捷徑 app asks for the address when the shortcut is added.
+Nobody's link is inside: the 捷徑 app asks for the address when a shortcut is added. It also
+switches the automation off, until its owner has looked at it.
 """
 import pathlib
 import plistlib
@@ -43,7 +45,7 @@ def workflow(actions, ask_at, question, inputs):
         'WFWorkflowMinimumClientVersion': 900, 'WFWorkflowMinimumClientVersionString': '900', 'WFWorkflowClientVersion': '2607.0.2',
         'WFWorkflowIcon': {'WFWorkflowIconStartColor': 255, 'WFWorkflowIconGlyphNumber': 59446},
         'WFWorkflowTypes': [], 'WFWorkflowInputContentItemClasses': inputs, 'WFWorkflowOutputContentItemClasses': [], 'WFWorkflowHasOutputFallback': False,
-        'WFWorkflowHasShortcutInputVariables': True,
+        'WFWorkflowHasShortcutInputVariables': bool(inputs),
         'WFWorkflowImportQuestions': [{'ActionIndex': ask_at, 'Category': 'Parameter', 'ParameterKey': 'WFURL', 'DefaultValue': '', 'Text': question}],
         'WFWorkflowActions': actions,
     }
@@ -57,7 +59,42 @@ ADD = workflow([
     action('notification', WFNotificationActionTitle='ゆくえ', WFNotificationActionBody=text(out('Dictionary Value', 'said')), WFNotificationActionSound=False),
 ], 1, '貼上在ゆくえ「Claude 和捷徑」複製的網址', ['WFStringContentItem'])
 
+
+
+def told(prop, by):
+    """A part of the notification that set the shortcut off."""
+    return text({'Type': 'TriggerOutput', 'TriggerIdentifier': by, 'OutputName': 'Notification',
+                 'Aggrandizements': [{'Type': 'WFPropertyVariableAggrandizement', 'PropertyName': prop}]})
+
+
+def holds(prop, word):
+    return {'Property': prop, 'Operator': 99, 'Removable': True, 'Values': {'String': word, 'Unit': 4}}
+
+
+def notice(name, app=None, any_of=()):
+    """通知記帳: passes a notification on to ゆくえ, which keeps payments and drops the rest."""
+    by = uid(name)
+    when = {'__enabled__': True, '__notify__': False, '__show_confirmation__': False}
+    if app:
+        when['SelectedApps'] = app
+    if any_of:
+        when['Conditions'] = {'WFSerializationType': 'WFContentPredicateTableTemplate', 'Value': {
+            'WFActionParameterFilterPrefix': 0, 'WFContentPredicateBoundedDate': False, 'WFActionParameterFilterTemplates': [holds(*x) for x in any_of]}}
+    w = workflow([
+        action('downloadurl', UUID=uid(name + ' send'), WFURL='', WFHTTPMethod='POST', ShowHeaders=False, WFHTTPBodyType='JSON',
+               WFJSONValues=body(app=told('App', by), title=told('Title', by), subtitle=told('Subtitle', by), body=told('Body', by))),
+    ], 0, '貼上在ゆくえ「Claude 和捷徑」複製的網址', [])
+    w['WFWorkflowTriggers'] = [{'WFTriggerIdentifier': 'WFNotificationTrigger', 'WFTriggerUUID': by, 'WFTriggerSerializedParameters': when}]
+    return w
+
+
+# Which bank it is stays with its owner, who picks the app when adding this one.
+BANK = notice('notice bank')
+# Chats are nobody's business: only what looks like LINE Pay or a bank's own account is passed on.
+LINE = notice('notice line', {'BundleIdentifier': 'jp.naver.line', 'Name': 'LINE'},
+              [('Title', 'LINE Pay'), ('Title', '銀行'), ('Title', '信用卡')])
+
 if __name__ == '__main__':
-    for name, w in {'add.shortcut': ADD}.items():
+    for name, w in {'add.shortcut': ADD, 'notice-bank.shortcut': BANK, 'notice-line.shortcut': LINE}.items():
         (HERE / name).write_bytes(plistlib.dumps(w, fmt=plistlib.FMT_BINARY))
         print(name)

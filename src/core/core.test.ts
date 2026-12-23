@@ -229,20 +229,20 @@ describe('suggest', () => {
     entry('2026-12-22', 45, { note: 'Latte', time: '08:30', categoryId: 'drink' }),
   ];
   it('fills in the usual amount, category and payment', () => {
-    expect(suggest(list, '雞肉', { date: TODAY, time: '12:00' })).toEqual([
+    expect(suggest(list, '雞肉', TODAY)).toEqual([
       { note: '雞肉飯', amount: 110, categoryId: 'food', paymentId: 'cash', count: 3 },
       { note: '烤雞肉串', amount: 60, categoryId: 'food', paymentId: null, count: 1 },
     ]);
-    expect(suggest(list, 'ＬＡＴ', { date: TODAY, time: '12:00' })[0].note).toBe('Latte');
+    expect(suggest(list, 'ＬＡＴ', TODAY)[0].note).toBe('Latte');
   });
-  it('goes by the time of day before anything is typed', () => {
-    expect(suggest(list, '', { date: TODAY, time: '12:30' }).map((s) => s.note)).toEqual(['雞肉飯']);
-    expect(suggest(list, '', { date: TODAY, time: '08:00' }).map((s) => s.note)).toEqual(['Latte']);
+  it('offers what is recorded most before anything is typed, at any hour', () => {
+    const more = [...list, ...['2026-10-01', '2026-10-05', '2026-10-09', '2026-10-13'].map((d) => entry(d, 90, { note: '早餐店' })), entry(TODAY, 1200, { note: '遊戲', time: '23:50' })];
+    expect(suggest(more, '', TODAY, 3).map((s) => s.note)).toEqual(['雞肉飯', '早餐店', '遊戲']);
   });
   it('leaves out what the app records or asks about by itself', () => {
     const at = { time: '12:10' }, b = { ...sampleBook(), entries: [...list,
       entry('2026-12-05', 22000, { ...at, note: '房租', categoryId: 'home' }), entry('2026-12-06', 900, { ...at, note: '修水管', categoryId: 'home' }),
       entry('2026-12-21', 20, { ...at, note: '回程公車' }), entry('2026-12-12', 1400, { ...at, note: '手機', categoryId: 'home' })] };
-    expect(suggest(byHand(b, TODAY), '', { date: TODAY, time: '12:30' }).map((s) => s.note)).toEqual(['雞肉飯']);
+    expect(suggest(byHand(b, TODAY), '', TODAY).map((s) => s.note)).toEqual(['雞肉飯', '烤雞肉串', 'Latte']);
   });
 });
