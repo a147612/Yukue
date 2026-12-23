@@ -129,6 +129,19 @@ jobs:
             -H 'Content-Type: application/json' -d '{"query":"select jobname, schedule, active from cron.job where jobname = '"'yukue-drive-backup'"'"}')
           echo "$jobs"
           case "$jobs" in *yukue-drive-backup*) ;; *) echo "::error::The hourly backup check is not scheduled"; exit 1 ;; esac
+          # How the backup stands. These logs are public, so only counts are asked for.
+          cat > /tmp/backup.sql <<'SQL'
+          select count(*) filter (where refresh_token is not null) as connected,
+            count(*) filter (where (about->>'lastOkAt')::numeric > extract(epoch from now() - interval '30 hours') * 1000) as backed_up_lately,
+            count(*) filter (where about->>'error' is not null) as with_error,
+            coalesce(sum(jsonb_array_length(about->'kept')), 0) as files,
+            (select count(*) from net._http_response where status_code = 200) as hourly_checks_ok,
+            (select count(*) from net._http_response where status_code is distinct from 200) as hourly_checks_failed
+          from public.drive_backup
+          SQL
+          jq -Rs '{query: .}' < /tmp/backup.sql | curl -sS -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' --data-binary @-
+          echo
           if ! curl -sS "$URL/auth/v1/settings" -H "apikey: $key" | jq -e '.disable_signup' > /dev/null; then
             echo "::warning title=Sign-ups are open::Once your own account exists, turn off 'Allow new users to sign up' (README)."
           fi
