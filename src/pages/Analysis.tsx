@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { byPayment, compare, often, shares, spentByMonth, type MonthSpent, type Share } from '../core/analyse.ts';
+import { byPayment, compare, compareYears, fixedCosts, often, sameDays, shares, spentByMonth, type MonthSpent, type Period, type Share } from '../core/analyse.ts';
 import { addMonths, monthOf } from '../core/dates.ts';
 import { dueIn, numberIn } from '../core/instalments.ts';
 import { sum } from '../core/money.ts';
@@ -11,59 +11,83 @@ import { dayName, monthLong, monthName, newestFirst, ruleText, whole, yuan } fro
 import { useDesk, useToday } from '../ui/hooks.ts';
 import { CategoryIcon, hue, Icon } from '../ui/Icons.tsx';
 import { Bar, Chip, cx, LinkRow, Panel, Roll, Seg, Sheet } from '../ui/parts.tsx';
-import { EntryRow } from './Home.tsx';
+import { EntryRow } from '../entry/EntryRow.tsx';
 import { notYet } from './Recurring.tsx';
 
+/** What the page looks at: a month (2026-12) or a year (2026), called by name, and the last month in it that counts. */
+interface View { p: Period; name: string; now: Day; until: Month }
+
 export function Analysis() {
-  const book = useBook(), now = useToday(), desk = useDesk();
-  const [end, setEnd] = useState<Month>(monthOf(now));
-  const [m, setM] = useState<Month>(monthOf(now));
-  const months = useMemo(() => spentByMonth(book, end), [book, end]);
-  const at = months.find((x) => x.month === m) ?? months.at(-1)!;
-  const turn = (n: number) => { const e = addMonths(end, n); setEnd(e); setM(e); };
+  const book = useBook(), now = useToday(), desk = useDesk(), here = monthOf(now);
+  const [by, setBy] = useState<'month' | 'year'>('month');
+  const [m, setM] = useState<Month>(here);
+  const year = by === 'year', p = year ? m.slice(0, 4) : m, current = here.startsWith(p);
+  const first = useMemo(() => book.entries.reduce((d, e) => (!e.deleted && e.date < d ? e.date : d), now), [book.entries, now]);
+  const at: View = { p, name: year ? `${p} 年` : monthLong(m, now), now, until: here };
+  const months = useMemo(() => (year ? spentByMonth(book, `${p}-12`, 12) : spentByMonth(book, p, 1)).map((x) => (x.month > here && year ? { month: x.month, daily: 0, fixed: 0, travel: 0, total: 0 } : x)), [book, p, year, here]);
+  const total = sum(months.map((x) => x.total)), whole12 = months.filter((x) => x.month < here && x.total > 0);
+  const turn = (n: number) => { const to = addMonths(m, year ? n * 12 : n); setM(to > here ? here : to); };
   const hero = (
     <div className="hero">
-      <h1 className="sub">分析，近六個月</h1>
-      <div><span className="hero-label">{monthLong(at.month, now)}花費</span><Roll className="hero-num mid" value={at.total} /></div>
+      <Seg label="看一個月或一整年" options={[{ id: 'month', name: '月' }, { id: 'year', name: '年' }]} value={by} onChange={setBy} />
+      <div className="period">
+        <h1>{at.name}花費</h1>
+        {!current && <button type="button" className="pill" onClick={() => setM(here)}>回到{year ? '今年' : '這個月'}</button>}
+        <span className="turn">
+          <button type="button" className="round clear" aria-label={year ? '前一年' : '前一個月'} disabled={first.slice(0, p.length) >= p} onClick={() => turn(-1)}><Icon name="back" size={18} width={1.6} /></button>
+          <button type="button" className="round clear" aria-label={year ? '後一年' : '後一個月'} disabled={current} onClick={() => turn(1)}><Icon name="next" size={18} width={1.6} /></button>
+        </span>
+      </div>
+      <Roll className="hero-num mid" value={total} />
+      {year && whole12.length > 0 && <div className="hero-side"><span><small>平均一個月{current && '（不含這個月）'}</small><Roll value={sum(whole12.map((x) => x.total)) / whole12.length} /></span></div>}
     </div>
   );
-  const piles = <Piles months={months} m={at.month} onPick={setM} turn={turn} latest={end >= monthOf(now)} />;
-  const where = <Where key={at.month} book={book} m={at.month} now={now} />;
-  const rest = <><Versus book={book} m={at.month} now={now} /><Often book={book} m={at.month} /><Paid book={book} m={at.month} /></>;
-  const fixed = <Fixed book={book} m={at.month} />;
+  const kinds = year ? <Piles months={months} here={here} onPick={(x) => { setM(x); setBy('month'); }} /> : <Heap x={months[0]} />;
+  const where = <Where key={p} book={book} at={at} />;
+  const fixed = year ? <FixedYear book={book} at={at} /> : <Fixed book={book} m={m} />;
+  const rest = <><Often book={book} at={at} /><Paid book={book} at={at} /></>;
+  const versus = <Versus book={book} at={at} />;
   return desk
-    ? <div className="cols-3 even"><div className="col">{hero}{piles}{fixed}</div><div className="col">{where}</div><div className="col">{rest}</div></div>
-    : <div className="col">{hero}{piles}{where}<Versus book={book} m={at.month} now={now} />{fixed}<Often book={book} m={at.month} /><Paid book={book} m={at.month} /></div>;
+    ? <div className="cols-3 even"><div className="col">{hero}{kinds}{fixed}</div><div className="col">{where}</div><div className="col">{versus}{rest}</div></div>
+    : <div className="col">{hero}{kinds}{where}{versus}{fixed}{rest}</div>;
 }
 
 const KINDS: [Bucket, string][] = [['daily', '日常'], ['fixed', '固定'], ['travel', '旅遊']];
 
-/** One circle stands for a round sum, so that the largest month makes a pile of at most 52. */
-function unitFor(max: number): number {
-  for (let p = 100; ; p *= 10) for (const k of [1, 2.5, 5]) if (max / (p * k) <= 52) return p * k;
+/** One circle stands for a round sum, so that `max` makes no more than `most` of them. */
+function unitFor(max: number, most: number): number {
+  for (let p = 100; ; p *= 10) for (const k of [1, 2.5, 5]) if (max / (p * k) <= most) return p * k;
+}
+const circles = (x: MonthSpent, unit: number) => KINDS.flatMap(([k]) => Array.from({ length: Math.round(x[k] / unit) }, () => k));
+const kindsIn = (x: Omit<MonthSpent, 'month'>) => KINDS.filter(([k]) => x[k] > 0 || k !== 'travel');
+const Key = ({ x }: { x: Omit<MonthSpent, 'month'> }) => <div className="pile-key">{kindsIn(x).map(([k, name]) => <span key={k}><i className={`o-${k}`} />{name} <b>{whole(x[k])}</b></span>)}</div>;
+
+/** One month: how much of it was daily, fixed or travel. */
+function Heap({ x }: { x: MonthSpent }) {
+  const unit = unitFor(Math.max(1, x.total), 60);
+  return (
+    <Panel title={kindsIn(x).map(([, name]) => name).join('、')} note={`一格 ${yuan(unit)} 元`}>
+      <div key={x.month} className="heap" aria-hidden="true">{circles(x, unit).map((k, i) => <i key={i} className={`o-${k}`} style={{ '--i': i } as CSSProperties} />)}</div>
+      <Key x={x} />
+    </Panel>
+  );
 }
 
-function Piles({ months, m, onPick, turn, latest }: { months: MonthSpent[]; m: Month; onPick: (m: Month) => void; turn: (n: number) => void; latest: boolean }) {
-  const unit = unitFor(Math.max(1, ...months.map((x) => x.total))), at = months.find((x) => x.month === m)!;
+/** A year: its months next to each other. A tap goes to that month. */
+function Piles({ months, here, onPick }: { months: MonthSpent[]; here: Month; onPick: (m: Month) => void }) {
+  const unit = unitFor(Math.max(1, ...months.map((x) => x.total)), 30), of = (k: Bucket) => sum(months.map((x) => x[k]));
   return (
-    <section className="panel">
-      <header className="panel-head">
-        <h2>每個月</h2><span className="sub">一格 {yuan(unit)} 元</span>
-        <span className="turn">
-          <button type="button" className="round clear" aria-label="更早的月份" onClick={() => turn(-6)}><Icon name="back" size={18} width={1.6} /></button>
-          <button type="button" className="round clear" aria-label="更近的月份" disabled={latest} onClick={() => turn(6)}><Icon name="next" size={18} width={1.6} /></button>
-        </span>
-      </header>
+    <Panel title="每個月" note={`一格 ${yuan(unit)} 元`}>
       <div className="piles">
         {months.map((x, i) => (
-          <button key={x.month} type="button" aria-pressed={x.month === m} aria-label={`${monthName(x.month)}，${whole(x.total)} 元`} onClick={() => onPick(x.month)}>
-            <span className="pile" style={{ '--i': i } as CSSProperties}>{KINDS.flatMap(([k]) => Array.from({ length: Math.round(x[k] / unit) }, (_, n) => <i key={k + n} className={`o-${k}`} />))}</span>
-            <span>{monthName(x.month)}</span>
+          <button key={x.month} type="button" className={cx(x.month === here && 'here')} disabled={x.month > here} aria-label={`看 ${monthName(x.month)}，${whole(x.total)} 元`} onClick={() => onPick(x.month)}>
+            <span className="pile" style={{ '--i': i } as CSSProperties}>{circles(x, unit).map((k, n) => <i key={n} className={`o-${k}`} />)}</span>
+            <span>{+x.month.slice(5)}</span>
           </button>
         ))}
       </div>
-      <div className="pile-key">{KINDS.filter(([k]) => at[k] > 0 || k !== 'travel').map(([k, name]) => <span key={k}><i className={`o-${k}`} />{name} {whole(at[k])}</span>)}</div>
-    </section>
+      <Key x={{ daily: of('daily'), fixed: of('fixed'), travel: of('travel'), total: 0 }} />
+    </Panel>
   );
 }
 
@@ -73,7 +97,7 @@ const percent = (share: number) => (share < 0.01 ? '<1' : String(Math.round(shar
 const onRing = (at: number, r: number) => [50 + r * Math.sin(at * 2 * Math.PI), 50 - r * Math.cos(at * 2 * Math.PI)];
 const RING = 39.5, THICK = 17;
 
-/** The month as a ring: each category its share, with its icon where there is room. The list below holds the same as buttons. */
+/** A month or a year as a ring: each category its share, with its icon where there is room. The list below holds the same as buttons. */
 function Ring({ all, picked, cats, onPick, children }: { all: Share[]; picked: string | null; cats: Map<string, Category>; onPick: (id: string) => void; children: ReactNode }) {
   const gap = all.length > 1 ? 0.8 / (2 * Math.PI * RING) : 0;
   let from = 0;
@@ -95,22 +119,22 @@ function Ring({ all, picked, cats, onPick, children }: { all: Share[]; picked: s
   );
 }
 
-function Where({ book, m, now }: { book: Book; m: Month; now: Day }) {
+function Where({ book, at: { p, name, now, until } }: { book: Book; at: View }) {
   const cats = new Map(book.categories.map((c) => [c.id, c]));
   const [scope, setScope] = useState<'change' | 'all'>('change');
-  const all = useMemo(() => shares(book, m, scope === 'all'), [book, m, scope]);
+  const all = useMemo(() => shares(book, p, scope === 'all', until), [book, p, scope, until]);
   const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const at = all.find((x) => x.id === picked) ?? null;
   const place = useMemo(() => placer(book), [book]);
   const pick = (id: string) => setPicked(id === picked ? null : id);
-  const list = open ? book.entries.filter((e) => !e.deleted && e.kind === 'expense' && e.categoryId === open && monthOf(e.date) === m && (scope === 'all' || place(e) !== 'fixed')).sort(newestFirst) : [];
+  const list = open ? book.entries.filter((e) => !e.deleted && e.kind === 'expense' && e.categoryId === open && e.date.startsWith(p) && (scope === 'all' || place(e) !== 'fixed')).sort(newestFirst) : [];
   const nameOf = (id: string) => (id === at?.id && cats.get(id) && at.small.length > 1 ? `沒有細分的${cats.get(id)!.name}` : cats.get(id)?.name ?? '沒有分類');
   const top = at ? Math.max(...at.small.map((x) => x.spent), ...at.plans.map((x) => x.amount)) : 1;
   return (
     <Panel title="花在哪裡">
       <Seg label="算哪些花費" options={[{ id: 'change', name: '不含固定' }, { id: 'all', name: '全部' }]} value={scope} onChange={setScope} />
-      {!all.length && <p className="none">這個月還沒有{scope === 'all' ? '' : '日常'}花費</p>}
+      {!all.length && <p className="none">{name}沒有{scope === 'all' ? '' : '日常'}花費</p>}
       {all.length > 0 && (
         <>
           <Ring key={scope} all={all} picked={at?.id ?? null} cats={cats} onPick={pick}>
@@ -139,22 +163,26 @@ function Where({ book, m, now }: { book: Book; m: Month; now: Day }) {
           ))}
         </div>
       )}
-      <Sheet open={!!open} onClose={() => setOpen(null)} title={open ? `${nameOf(open)}，${monthName(m)}` : ''}>
+      <Sheet open={!!open} onClose={() => setOpen(null)} title={open ? `${nameOf(open)}，${name}` : ''}>
         <div className="sheet-list">{list.map((e) => <EntryRow key={e.id} e={e} date={e.date === now ? '今天' : dayName(e.date)} />)}</div>
       </Sheet>
     </Panel>
   );
 }
 
-/** 和平常比: what went up or down against the three months before. */
-function Versus({ book, m, now }: { book: Book; m: Month; now: Day }) {
-  const list = useMemo(() => compare(book, m, now).filter((x) => Math.abs(x.diff) >= 100).slice(0, 5), [book, m, now]);
+/** 和平常比: what went up or down, for a month against the three before it, for a year against the same days of the last one. */
+function Versus({ book, at: { p, now } }: { book: Book; at: View }) {
+  const year = p.length === 4, span = useMemo(() => (year ? sameDays(book, p, now) : null), [book, p, now, year]);
+  const all = useMemo(() => (year ? compareYears(book, p, now) : compare(book, p, now)), [book, p, now, year]);
+  const list = all.filter((x) => Math.abs(x.diff) >= 100).slice(0, 5);
   if (!list.length) return null;
-  const cats = new Map(book.categories.map((c) => [c.id, c])), top = Math.max(...list.map((x) => Math.abs(x.diff)));
-  const all = sum(compare(book, m, now).map((x) => x.diff));
+  const cats = new Map(book.categories.map((c) => [c.id, c])), top = Math.max(...list.map((x) => Math.abs(x.diff))), diff = sum(all.map((x) => x.diff));
+  const day = (d: string) => dayName(`2024-${d}`), going = now.startsWith(p);
+  const how = !span ? (going ? `到 ${dayName(now)}為止，和前三個月的同一段日子比` : '和前三個月的平均比')
+    : span[0] === '01-01' && span[1] === '12-31' ? `日常花費，和 ${+p - 1} 年整年比` : `日常花費，和 ${+p - 1} 年的 ${day(span[0])}到 ${day(span[1])}比`;
   return (
-    <Panel title="和平常比" note={`${all > 0 ? '多花' : '少花'} ${whole(Math.abs(all))}`}>
-      <p className="sub explain">{m === monthOf(now) ? `到 ${dayName(now)}為止，和前三個月的同一段日子比` : '和前三個月的平均比'}</p>
+    <Panel title={year ? '和去年比' : '和平常比'} note={`${diff > 0 ? '多花' : '少花'} ${whole(Math.abs(diff))}`}>
+      <p className="sub explain">{how}</p>
       {list.map((x) => (
         <div key={x.categoryId} className="row">
           <Chip cat={cats.get(x.categoryId)} />
@@ -185,8 +213,26 @@ function Fixed({ book, m }: { book: Book; m: Month }) {
   );
 }
 
-function Often({ book, m }: { book: Book; m: Month }) {
-  const list = often(book, m), cats = new Map(book.categories.map((c) => [c.id, c]));
+/** 固定花費 of a year, as it was paid. */
+function FixedYear({ book, at: { p, until } }: { book: Book; at: View }) {
+  const [all, setAll] = useState(false);
+  const list = useMemo(() => fixedCosts(book, p, until), [book, p, until]), cats = new Map(book.categories.map((c) => [c.id, c]));
+  if (!list.length) return null;
+  const shown = all || list.length <= 9 ? list : list.slice(0, 8), top = list[0].total;
+  return (
+    <Panel title="固定花費" note={`${whole(sum(list.map((x) => x.total)))} 元`}>
+      {shown.map((x) => (
+        <div key={x.id} className="row"><Chip cat={cats.get(x.categoryId)} />
+          <span className="row-main"><span className="use-line"><span>{x.name || cats.get(x.categoryId)?.name}<span className="sub">　{x.count} 次</span></span><b>{whole(x.total)}</b></span><Bar share={x.total / top} /></span>
+        </div>
+      ))}
+      {shown.length < list.length && <button type="button" className="add-here" onClick={() => setAll(true)}>還有 {list.length - shown.length} 項</button>}
+    </Panel>
+  );
+}
+
+function Often({ book, at: { p } }: { book: Book; at: View }) {
+  const list = often(book, p, p.length === 4 ? 8 : 5), cats = new Map(book.categories.map((c) => [c.id, c]));
   if (!list.length) return null;
   return (
     <Panel title="最常花的">
@@ -195,8 +241,8 @@ function Often({ book, m }: { book: Book; m: Month }) {
   );
 }
 
-function Paid({ book, m }: { book: Book; m: Month }) {
-  const list = byPayment(book, m), names = new Map(book.payments.map((p) => [p.id, p]));
+function Paid({ book, at: { p } }: { book: Book; at: View }) {
+  const list = byPayment(book, p), names = new Map(book.payments.map((p) => [p.id, p]));
   if (!list.some((x) => x.paymentId)) return null;
   const top = list[0].total;
   return (

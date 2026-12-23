@@ -192,7 +192,7 @@ describe('the phone', () => {
   });
   it('gives the widget its numbers', async () => {
     const t = await (await call(`today/${PHONE}`)).json();
-    expect(t).toMatchObject({ title: '這個月還能花', amount: 39715 });
+    expect(t).toMatchObject({ title: '這個月還能花', amount: 39715, over: false });
     expect(t.now).toMatch(/^今天還能花 /);
     expect(t.quick).toContainEqual({ name: '雞肉飯', amount: 110 });
     expect(t.quick.map((q: { name: string }) => q.name)).not.toContain('房租');
@@ -211,7 +211,7 @@ describe('the phone', () => {
   it('says 超支 everywhere once the month is over, and nothing about today', async () => {
     await tool('set_targets', { total: 20000 });
     const t = await (await call(`today/${PHONE}`)).json();
-    expect(t).toMatchObject({ title: '這個月超支', amount: 285, now: '', left: -285 });
+    expect(t).toMatchObject({ title: '這個月超支', amount: 285, now: '', left: -285, over: true });
     expect((await quick('蜂蜜綠茶 65 現金')).text).toBe('記下了，蜂蜜綠茶 65 元，手搖飲。這個月超支 350');
     const { text } = await tool('overview');
     expect(text).toContain('超支 350');

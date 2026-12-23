@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { byPayment, compare, often, shares, spentByMonth, statement, statementDays } from './analyse.ts';
-import { budgetFor, categoryUse, dailyUse, isOver, summarize, weekendWeight } from './budget.ts';
+import { byPayment, compare, compareYears, fixedCosts, monthsOf, often, sameDays, shares, spentByMonth, statement, statementDays } from './analyse.ts';
+import { budgetFor, categoryUse, dailyUse, isOver, summarize, travelUse, weekendWeight } from './budget.ts';
 import { addDays, addMonths, dayIn, daysInMonth, weekday } from './dates.ts';
 import { entry, item, sampleBook } from './fixtures.ts';
 import { amounts, creditHeld, dueIn, numberIn } from './instalments.ts';
@@ -116,6 +116,8 @@ describe('budget', () => {
     const b = sampleBook(), before = summarize(b, TODAY, 1);
     b.entries.push(entryFor({ item: b.recurring[3], date: '2026-12-01' }, 1), entry('2026-12-12', 9000, { categoryId: 'trip' }));
     expect(summarize(b, TODAY, 1)).toEqual({ ...before, travelSpent: 9000 });
+    expect(travelUse(summarize(b, TODAY, 1), TODAY)).toMatchObject({ limit: 15000, spent: 9000, left: 6000, pace: 'even' });
+    expect(travelUse({ ...before, travelSpent: 15001 }, TODAY)).toMatchObject({ left: -1, pace: 'over' });
   });
 
   it('goes below zero when overspent', () => {
@@ -205,6 +207,39 @@ describe('analysis', () => {
     b.entries = [entry(TODAY, 60, { note: '紅茶', paymentId: 'cash' }), entry('2026-12-01', 50, { note: '紅茶 ', paymentId: 'card' }), entry('2026-12-02', 500, { note: '鞋', paymentId: 'card' })];
     expect(often(b, '2026-12')).toMatchObject([{ note: '紅茶', count: 2, total: 110 }]);
     expect(byPayment(b, '2026-12')).toEqual([{ paymentId: 'card', total: 550, count: 2 }, { paymentId: 'cash', total: 60, count: 1 }]);
+  });
+
+  it('adds up a whole year, with the instalments that have come due', () => {
+    const b = sampleBook(), until = '2026-12';
+    b.entries = [entry('2025-12-31', 77), entry('2026-01-01', 300, { note: '紅茶' }), entry('2026-12-02', 100, { note: '紅茶' }), entry('2026-10-05', 1600, { categoryId: 'home' })];
+    expect([monthsOf('2026', '2026-03'), monthsOf('2026-05'), monthsOf('2026').length]).toEqual([['2026-01', '2026-02', '2026-03'], ['2026-05'], 12]);
+    const months = spentByMonth(b, until, 12), all = shares(b, '2026', true, until);
+    expect(sum(all.map((x) => x.spent))).toBe(sum(months.map((x) => x.total)));
+    expect(sum(fixedCosts(b, '2026', until).map((x) => x.total))).toBe(sum(months.map((x) => x.fixed)));
+    expect(shares(b, '2026', false).map((x) => [x.id, x.spent])).toEqual([['food', 400]]);
+    expect(often(b, '2026')).toMatchObject([{ note: '紅茶', count: 2, total: 400 }]);
+    expect(byPayment(b, '2026')[0].count).toBe(3);
+    // Instalments of months still to come are not spent yet.
+    expect(sum(shares(b, '2026', true, '2026-11').map((x) => x.spent))).toBeLessThan(sum(all.map((x) => x.spent)));
+  });
+
+  it('gathers what each bill and instalment took over a period, in the records or not', () => {
+    const b = sampleBook();
+    b.recurring = [item({ id: 'rent', name: '房租', amount: 9000, categoryId: 'home', start: '2026-01-05', rule: { every: 'month', interval: 1, day: 5 } })];
+    b.entries = [entry('2026-10-05', 9000, { note: '房租', categoryId: 'home' }), entry('2026-11-05', 9100, { note: '房租', categoryId: 'home' }), entry('2026-11-09', 500, { note: '管理費', categoryId: 'home' }), entry('2026-12-08', 1400, { note: '手機', categoryId: 'home' })];
+    const of = (p: string) => Object.fromEntries(fixedCosts(b, p, '2026-12').map((x) => [x.name, [x.count, x.total]]));
+    expect(of('2026-11')).toMatchObject({ 房租: [1, 9100], 管理費: [1, 500], 手機: [1, 1400] });
+    expect(of('2026')).toMatchObject({ 房租: [2, 18100], 管理費: [1, 500] });
+    expect(of('2026-12')).toEqual({ 手機: [1, 1400] });
+  });
+
+  it('holds a year against the same days of the one before, as far as the records go', () => {
+    const b = sampleBook();
+    b.entries = [entry('2025-03-10', 999), entry('2025-05-01', 200), entry('2025-12-30', 5000), entry('2026-01-02', 700), entry('2026-06-01', 350), entry('2026-07-01', 60, { categoryId: 'fun' }), entry('2026-07-02', 9000, { categoryId: 'home' })];
+    expect(sameDays(b, '2026', TODAY)).toEqual(['03-10', '12-23']);
+    expect(sameDays(b, '2025', TODAY)).toBeNull();
+    expect(compareYears(b, '2026', TODAY)).toEqual([{ categoryId: 'food', now: 350, usual: 1199, diff: -849 }, { categoryId: 'fun', now: 60, usual: 0, diff: 60 }]);
+    expect(compareYears(b, '2025', TODAY)).toEqual([]);
   });
 
   it('gathers a card statement with its instalments', () => {

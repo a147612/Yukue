@@ -9,7 +9,7 @@ import type { Book, Bucket, Day, Entry, Instalment, Month } from './types.ts';
 // paid. This finds out, so that a bill already in the records is neither
 // counted twice nor taken for daily spending.
 
-interface Owners { of: Map<string, { bucket: Bucket; item?: string }>; paid: Set<string> }
+interface Owners { of: Map<string, { bucket: Bucket; item?: string; plan?: string }>; paid: Set<string> }
 /** A book is never changed in place, so what was worked out for one holds. */
 const known = new WeakMap<Book, Owners>();
 
@@ -33,7 +33,7 @@ function owners(b: Book): Owners {
       const key = `${i.id} ${monthOf(e.date)}`;
       if (out.paid.has(key) || out.of.has(e.id)) continue;
       out.paid.add(key);
-      out.of.set(e.id, { bucket: 'fixed' });
+      out.of.set(e.id, { bucket: 'fixed', plan: i.id });
     }
   }
   for (const e of loose) {
@@ -52,6 +52,8 @@ export function placer(b: Book): (e: Entry) => Bucket {
 
 /** The recurring item an entry paid, made by it or not. */
 export const itemOf = (b: Book, e: Entry): string | undefined => e.recurringId ?? owners(b).of.get(e.id)?.item;
+/** The recurring item or the instalment plan an entry paid. */
+export const billOf = (b: Book, e: Entry): string | undefined => itemOf(b, e) ?? owners(b).of.get(e.id)?.plan;
 
 /**
  * What one writes down oneself. Bills, instalments and whatever goes by the

@@ -131,6 +131,11 @@ function useOf(categoryId: string, limit: number, spent: number, m: Month, now: 
 
 /** Daily spending as a whole, for a budget that is one total. */
 export const dailyUse = (s: Summary, now: Day): CategoryUse => useOf('', s.daily, s.spent, s.month, now);
+/** The travel fund. Trips do not go by the days of a month, so it is never too fast, only over. */
+export function travelUse(s: Summary, now: Day): CategoryUse {
+  const u = useOf('trip', s.travel, s.travelSpent, s.month, now);
+  return { ...u, pace: u.pace === 'over' ? 'over' : 'even' };
+}
 
 /** How each category stands against its target, for categories that have one. A big one includes its small ones. */
 export function categoryUse(b: Book, now: Day, m: Month = monthOf(now)): CategoryUse[] {

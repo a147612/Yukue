@@ -2,6 +2,7 @@
  * The looks. Each is a set of colours for light and dark, and may round its corners less or set its numbers in another face.
  * They work on the whole page (<html data-look>) and on one element, so the settings can show all of them side by side.
  *   --ink text   --key what stands out: marks, bars, buttons   --inverse text on --key   --on-hue icon on a category's colour
+ *   --over what went past its limit, and nothing else   --on-over text on it
  */
 /* The numbers of 活字: only loaded where that look is shown. */
 @font-face {
@@ -19,14 +20,14 @@
 
 [data-look] {
   --round: 1; --num-font: 'Outfit Variable', var(--han); --num-weight: 300; --num-small: 400; --num-track: -.035em; --panel-edge: none; --inset: var(--ground);
-  --sheet: color-mix(in srgb, var(--panel) 95%, transparent); --save-off: var(--track); --on-hue: #FFFFFF; --knob: #FFFFFF; --switch-off: var(--hole);
+  --sheet: color-mix(in srgb, var(--panel) 95%, transparent); --save-off: var(--track); --on-hue: #FFFFFF; --knob: #FFFFFF; --switch-off: var(--hole); --on-over: #FFFFFF;
   --glass-edge: rgba(255, 255, 255, .55); --dim: rgba(23, 25, 27, .24); --tint: 11%;
   --c-food: #C24E16; --c-learn: #7C6200; --c-move: #1B66B8; --c-health: #C32B2B; --c-goods: #1B7F57; --c-gear: #4A5D75; --c-wear: #B02F8C; --c-gift: #C93A60;
   --c-fun: #6A48C8; --c-trip: #0C7C93; --c-home: #3F51B5; --c-bill: #8A5830; --c-subs: #8B3FB0; --c-other: #646C76; --c-salary: #1B7F57; --c-bonus: #C24E16;
   --c-aid: #C93A60; --c-prize: #6A48C8; --c-in: #4A5D75;
 }
 [data-theme='dark'][data-look], [data-theme='dark'] [data-look] {
-  --on-hue: #121415; --glass-edge: rgba(255, 255, 255, .1); --dim: rgba(0, 0, 0, .5); --tint: 17%;
+  --on-hue: #121415; --on-over: #1C0C08; --glass-edge: rgba(255, 255, 255, .1); --dim: rgba(0, 0, 0, .5); --tint: 17%;
   --c-food: #F29A66; --c-learn: #D9BC4E; --c-move: #7FB6F2; --c-health: #F48A80; --c-goods: #63CB9D; --c-gear: #A3B5CC; --c-wear: #EE86CF; --c-gift: #F58AA6;
   --c-fun: #AE97F5; --c-trip: #5CC6DA; --c-home: #98A6F5; --c-bill: #D9A878; --c-subs: #CF92EE; --c-other: #AEB6C0; --c-salary: #63CB9D; --c-bonus: #F29A66;
   --c-aid: #F58AA6; --c-prize: #AE97F5; --c-in: #A3B5CC;
@@ -34,63 +35,63 @@
 
 /* 霧: fog. Ink on cool grey. */
 [data-look='kiri'] {
-  --ink: #17191B; --sub: #5F6569; --line: #E6E9EA; --ground: #ECEFF0; --panel: #FBFCFC; --field: #EDF0F1; --hole: #B4BBBE; --track: #E3E7E8; --edge: #D3D8DA;
+  --ink: #17191B; --sub: #5F6569; --over: #C4321C; --line: #E6E9EA; --ground: #ECEFF0; --panel: #FBFCFC; --field: #EDF0F1; --hole: #B4BBBE; --track: #E3E7E8; --edge: #D3D8DA;
   --shade-1: #7D858A; --shade-2: #B3BABD; --shade-3: #D5DADC; --nav: #4C5256; --key: #17191B; --inverse: #FFFFFF; --glass: rgba(219, 225, 227, .72);
 }
 [data-theme='dark'][data-look='kiri'], [data-theme='dark'] [data-look='kiri'] {
-  --ink: #F1F3F4; --sub: #A0A7AB; --line: #2B2F32; --ground: #0F1112; --panel: #1A1D1F; --field: #262A2D; --hole: #5A6165; --track: #2C3134; --edge: #3A4043;
+  --ink: #F1F3F4; --sub: #A0A7AB; --over: #FF8A70; --line: #2B2F32; --ground: #0F1112; --panel: #1A1D1F; --field: #262A2D; --hole: #5A6165; --track: #2C3134; --edge: #3A4043;
   --shade-1: #8A9296; --shade-2: #5C6468; --shade-3: #3A4043; --nav: #C3C9CC; --key: #F1F3F4; --inverse: #121415; --glass: rgba(44, 49, 52, .66); --knob: #4A5256;
 }
 
 /* 藍: indigo. Drops of water. */
 [data-look='ai'] {
-  --ink: #141E48; --sub: #525E88; --line: #DEE6F5; --ground: #DCE6F6; --panel: #F9FBFF; --field: #E7EEFA; --hole: #9FB0D6; --track: #DAE4F5; --edge: #C6D3EC;
+  --ink: #141E48; --sub: #525E88; --over: #BA3225; --line: #DEE6F5; --ground: #DCE6F6; --panel: #F9FBFF; --field: #E7EEFA; --hole: #9FB0D6; --track: #DAE4F5; --edge: #C6D3EC;
   --shade-1: #6C82C4; --shade-2: #A3B5E2; --shade-3: #CDD9F3; --nav: #3F4C7C; --key: #23389C; --inverse: #FFFFFF; --glass: rgba(197, 212, 238, .74);
 }
 [data-theme='dark'][data-look='ai'], [data-theme='dark'] [data-look='ai'] {
-  --ink: #E8EDFF; --sub: #9DA9D3; --line: #26315C; --ground: #0A1026; --panel: #141C3B; --field: #202A52; --hole: #53619A; --track: #28335F; --edge: #38457A;
+  --ink: #E8EDFF; --sub: #9DA9D3; --over: #FF9A86; --line: #26315C; --ground: #0A1026; --panel: #141C3B; --field: #202A52; --hole: #53619A; --track: #28335F; --edge: #38457A;
   --shade-1: #6277C0; --shade-2: #44569A; --shade-3: #2F3C70; --nav: #C2CCEE; --key: #9DB3FF; --inverse: #0B1230; --glass: rgba(39, 51, 98, .7); --knob: #44528A;
 }
 
 /* 竹: bamboo. Leaves. */
 [data-look='take'] {
-  --ink: #13241A; --sub: #4F6456; --line: #DFE9DF; --ground: #DCE8DA; --panel: #FAFCF7; --field: #E8F0E5; --hole: #9DB5A2; --track: #DAE6D9; --edge: #C6D6C6;
+  --ink: #13241A; --sub: #4F6456; --over: #B23C12; --line: #DFE9DF; --ground: #DCE8DA; --panel: #FAFCF7; --field: #E8F0E5; --hole: #9DB5A2; --track: #DAE6D9; --edge: #C6D6C6;
   --shade-1: #64967A; --shade-2: #9FC3A9; --shade-3: #CCDFCE; --nav: #3C5244; --key: #1C6440; --inverse: #FFFFFF; --glass: rgba(198, 217, 198, .74); --round: .7;
   --num-weight: 400;
 }
 [data-theme='dark'][data-look='take'], [data-theme='dark'] [data-look='take'] {
-  --ink: #E9F3EA; --sub: #9DB3A3; --line: #24372B; --ground: #0A1610; --panel: #14231A; --field: #1F3226; --hole: #50705C; --track: #274031; --edge: #375443;
+  --ink: #E9F3EA; --sub: #9DB3A3; --over: #FFA274; --line: #24372B; --ground: #0A1610; --panel: #14231A; --field: #1F3226; --hole: #50705C; --track: #274031; --edge: #375443;
   --shade-1: #5F9A78; --shade-2: #426E55; --shade-3: #2D4C3A; --nav: #C0D3C5; --key: #93D9A9; --inverse: #0A1A10; --glass: rgba(37, 62, 47, .7); --knob: #42664F;
 }
 
 /* 梅: plum. Blossoms. */
 [data-look='ume'] {
-  --ink: #35121F; --sub: #7A5261; --line: #F3E2E8; --ground: #F6E2E9; --panel: #FFFAFB; --field: #F9EBF0; --hole: #D3A9B8; --track: #F1DCE4; --edge: #E6CBD5;
+  --ink: #35121F; --sub: #7A5261; --over: #BE3A0C; --line: #F3E2E8; --ground: #F6E2E9; --panel: #FFFAFB; --field: #F9EBF0; --hole: #D3A9B8; --track: #F1DCE4; --edge: #E6CBD5;
   --shade-1: #C0708D; --shade-2: #DDA6B9; --shade-3: #EFCFDA; --nav: #663F4E; --key: #A2204F; --inverse: #FFFFFF; --glass: rgba(238, 205, 217, .74);
 }
 [data-theme='dark'][data-look='ume'], [data-theme='dark'] [data-look='ume'] {
-  --ink: #FBEBF0; --sub: #CBA0AF; --line: #42202C; --ground: #1A0A10; --panel: #2A131C; --field: #3B1D28; --hole: #7F4D5F; --track: #482431; --edge: #623546;
+  --ink: #FBEBF0; --sub: #CBA0AF; --over: #FF9B5E; --line: #42202C; --ground: #1A0A10; --panel: #2A131C; --field: #3B1D28; --hole: #7F4D5F; --track: #482431; --edge: #623546;
   --shade-1: #C06A89; --shade-2: #8A4A61; --shade-3: #5C3040; --nav: #E3C3CE; --key: #FA9DBA; --inverse: #2A0E18; --glass: rgba(75, 36, 50, .7); --knob: #7A4358;
 }
 
 /* 活字: movable type. Black blocks on white, one weight of ink for everything. */
 [data-look='katsuji'] {
-  --ink: #000000; --sub: #595959; --line: #DADADA; --ground: #FFFFFF; --panel: #FFFFFF; --field: #EFEFEF; --hole: #8A8A8A; --track: #E2E2E2; --edge: #9C9C9C;
+  --ink: #000000; --sub: #595959; --over: #C8200C; --line: #DADADA; --ground: #FFFFFF; --panel: #FFFFFF; --field: #EFEFEF; --hole: #8A8A8A; --track: #E2E2E2; --edge: #9C9C9C;
   --shade-1: #6B6B6B; --shade-2: #A8A8A8; --shade-3: #D6D6D6; --nav: #404040; --key: #000000; --inverse: #FFFFFF; --glass: rgba(236, 236, 236, .8); --round: .12;
   --num-font: 'Bodoni Moda Variable', var(--han); --num-weight: 700; --num-small: 600; --num-track: -.015em; --panel-edge: inset 0 0 0 1px var(--ink); --glass-edge: var(--ink); --inset: var(--field);
 }
 [data-theme='dark'][data-look='katsuji'], [data-theme='dark'] [data-look='katsuji'] {
-  --ink: #FFFFFF; --sub: #A6A6A6; --line: #333333; --ground: #000000; --panel: #000000; --field: #222222; --hole: #777777; --track: #333333; --edge: #6E6E6E;
+  --ink: #FFFFFF; --sub: #A6A6A6; --over: #FF5B42; --line: #333333; --ground: #000000; --panel: #000000; --field: #222222; --hole: #777777; --track: #333333; --edge: #6E6E6E;
   --shade-1: #A0A0A0; --shade-2: #6A6A6A; --shade-3: #3D3D3D; --nav: #CFCFCF; --key: #FFFFFF; --inverse: #000000; --glass: rgba(38, 38, 38, .8); --knob: #5A5A5A;
 }
 
 /* 檸檬: lemon. Slices on yellow. */
 [data-look='lemon'] {
-  --ink: #1B1905; --sub: #5E5722; --line: #EFEACB; --ground: #F7DF3C; --panel: #FFFEF6; --field: #F6F1D3; --hole: #C0B45A; --track: #ECE4B4; --edge: #DDD398;
+  --ink: #1B1905; --sub: #5E5722; --over: #C02B10; --line: #EFEACB; --ground: #F7DF3C; --panel: #FFFEF6; --field: #F6F1D3; --hole: #C0B45A; --track: #ECE4B4; --edge: #DDD398;
   --shade-1: #8A7F2A; --shade-2: #CDBB3C; --shade-3: #F1DC55; --nav: #4B4510; --key: #1B1905; --inverse: #F9E447; --glass: rgba(255, 246, 178, .74); --num-weight: 600; --num-small: 500;
 }
 [data-theme='dark'][data-look='lemon'], [data-theme='dark'] [data-look='lemon'] {
-  --ink: #F7F4E2; --sub: #B3AC84; --line: #343120; --ground: #12110A; --panel: #1F1D12; --field: #2E2B1B; --hole: #6E683F; --track: #383421; --edge: #4C472C;
+  --ink: #F7F4E2; --sub: #B3AC84; --over: #FF9068; --line: #343120; --ground: #12110A; --panel: #1F1D12; --field: #2E2B1B; --hole: #6E683F; --track: #383421; --edge: #4C472C;
   --shade-1: #B5A52F; --shade-2: #7A7029; --shade-3: #4C4722; --nav: #D6D0AC; --key: #F7DF3C; --inverse: #1B1905; --glass: rgba(56, 52, 30, .72); --knob: #6A6334;
 }
 [data-look='katsuji'], [data-theme='dark'][data-look='katsuji'], [data-theme='dark'] [data-look='katsuji'] {

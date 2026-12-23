@@ -75,6 +75,8 @@ export interface Today {
   month: number; day: number; weekday: number;
   /** What the widget says, in words made here: the script on the phone was pasted there, and can't be updated from afar. */
   title: string; amount: number; now: string;
+  /** The month went over: the number is shown in the warning colour. */
+  over: boolean;
   /** Whether there is a total or an income to go by. Without one `left` is what was spent. A widget pasted before 0.2.2 goes by these. */
   planned: boolean;
   left: number; today: number; daysLeft: number; spent: number;
@@ -95,7 +97,7 @@ export function todayFor(d: Desk, now: Day): Today {
   }
   const over = isOver(s), planned = s.plan > 0;
   return {
-    title: over ? '這個月超支' : planned ? '這個月還能花' : '這個月花了', amount: Math.round(over ? -s.remain : planned ? s.remain : s.spent), now: over || !planned ? '' : leftLine(d, now),
+    title: over ? '這個月超支' : planned ? '這個月還能花' : '這個月花了', amount: Math.round(over ? -s.remain : planned ? s.remain : s.spent), now: over || !planned ? '' : leftLine(d, now), over,
     month: +m.slice(5), day: n, weekday: new Date(`${now}T00:00Z`).getUTCDay(), planned,
     left: Math.round(planned ? s.remain : s.spent), today: Math.round(s.todayLeft), daysLeft: daysBetween(now, dayIn(m, 31)) + 1, spent: Math.round(s.spent), days: days.map(Math.round),
     waiting: due(d.book.recurring, d.book.entries, now).ask.length + d.book.entries.filter((e) => e.check && !e.deleted).length,

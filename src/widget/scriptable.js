@@ -11,6 +11,7 @@ const ink = Color.dynamic(new Color('#17191B'), new Color('#F2F4F5'));
 const soft = Color.dynamic(new Color('#5E666C'), new Color('#9AA3A9'));
 const ground = Color.dynamic(new Color('#FBFCFC'), new Color('#1B1E21'));
 const field = Color.dynamic(new Color('#EDF0F1'), new Color('#2A2E32'));
+const warn = Color.dynamic(new Color('#C4321C'), new Color('#FF8A70'));
 const money = (n) => String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+$)/g, ',');
 
 // 要顯示的字和數字都由ゆくえ給，以後改說法不用重貼這段程式。
@@ -39,8 +40,9 @@ function put(to, text, font, color = ink) {
 }
 
 function numbers(to, t, small) {
-  put(to, t.title, Font.systemFont(13), soft);
-  put(to, money(t.amount), Font.lightRoundedSystemFont(40));
+  // 超支的時候，字和數字都換成紅色。
+  put(to, t.title, t.over ? Font.semiboldSystemFont(13) : Font.systemFont(13), t.over ? warn : soft);
+  put(to, money(t.amount), t.over ? Font.regularRoundedSystemFont(40) : Font.lightRoundedSystemFont(40), t.over ? warn : ink);
   if (small) to.addSpacer(); else to.addSpacer(16);
   if (t.now) put(to, t.now, Font.mediumSystemFont(14));
   // 小的放不下兩件事，先說比較要緊的。

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { spentByMonth } from '../core/analyse.ts';
-import { budgetFor, categoryUse, dailyUse, summarize, type CategoryUse, type Summary } from '../core/budget.ts';
+import { budgetFor, categoryUse, dailyUse, summarize, travelUse, type CategoryUse, type Summary } from '../core/budget.ts';
 import { bigOf, bucketsOf } from '../core/categories.ts';
 import { addMonths, dayOf, daysInMonth, monthOf } from '../core/dates.ts';
 import { cost, sum } from '../core/money.ts';
@@ -51,6 +51,7 @@ export function Budget() {
     <Panel title="還剩多少" note={s.plan ? `今天走到第 ${Math.max(1, Math.ceil((dayOf(now) / daysInMonth(m)) * 10))} 格` : ''}>
       {s.plan > 0 && <Use u={dailyUse(s, now)} name="日常" />}
       {daily.map((u) => <Use key={u.categoryId} u={u} cat={cats.get(u.categoryId)} up={cats.get(cats.get(u.categoryId)?.parentId ?? '')} />)}
+      {s.travel > 0 && <Use u={travelUse(s, now)} cat={cats.get('trip')} name="旅遊基金" />}
       {!daily.length && (
         <div className="invite">
           <p>{s.plan ? '這樣就能用了。想管得更細，再分給各個分類。' : '輸入一個月總共想花多少就好，扣掉固定花費之後，這裡會顯示還能花多少。之後每個月自動延續。'}</p>
@@ -72,11 +73,11 @@ const PACE: Record<CategoryUse['pace'], string> = { over: '超過了', fast: '�
 function Use({ u, cat, up, name }: { u: CategoryUse; cat?: Category; up?: Category; name?: string }) {
   const cells = Array.from({ length: 10 }, (_, i) => Math.max(0, Math.min(1, u.used * 10 - i)));
   return (
-    <div className="use">
-      {name ? <span className="chip whole"><Icon name="budget" size={24} /></span> : <Chip cat={cat} size={46} icon={24} />}
+    <div className={cx('use', u.pace === 'over' && 'past')}>
+      {name && !cat ? <span className="chip whole"><Icon name="budget" size={24} /></span> : <Chip cat={cat} size={46} icon={24} />}
       <div>
         <div className="use-line"><span>{up && <span className="sub">{up.name}　</span>}{name ?? cat?.name}</span><b>{u.left < 0 ? `超支 ${whole(-u.left)}` : whole(u.left)}</b></div>
-        <div className="use-line"><span className="cells" role="img" aria-label={`用了 ${Math.round(u.used * 100)}%`}>{cells.map((x, i) => <i key={i}><i style={{ scale: x, animationDelay: `${i * 35}ms` }} /></i>)}</span><span className={cx('sub', (u.pace === 'over' || u.pace === 'fast') && 'strong')}>{PACE[u.pace]}</span></div>
+        <div className="use-line"><span className="cells" role="img" aria-label={`用了 ${Math.round(u.used * 100)}%`}>{cells.map((x, i) => <i key={i}><i style={{ scale: x, animationDelay: `${i * 35}ms` }} /></i>)}</span><span className={cx('sub', (u.pace === 'over' || u.pace === 'fast') && 'strong')}>{u.categoryId === 'trip' && u.pace !== 'over' ? `每個月 ${whole(u.limit)}` : PACE[u.pace]}</span></div>
       </div>
     </div>
   );

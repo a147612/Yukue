@@ -5,7 +5,7 @@ import { useBook } from '../data/store.ts';
 import { dayNear, newestFirst, whole, yuan } from '../ui/format.ts';
 import { useToday } from '../ui/hooks.ts';
 import { Panel, TopBar } from '../ui/parts.tsx';
-import { EntryRow } from './Home.tsx';
+import { EntryRow } from '../entry/EntryRow.tsx';
 
 export function Search() {
   const book = useBook(), now = useToday();

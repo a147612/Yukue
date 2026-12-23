@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { today } from '../core/dates.ts';
 import type { Day } from '../core/types.ts';
 
@@ -23,4 +23,23 @@ export function useToday(): Day {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', look); };
   }, []);
   return day;
+}
+
+/** A number on its way to its value: from 0 at first, then from wherever it was. */
+export function useGlide(to: number, ms = 1100): number {
+  const [at, setAt] = useState(calm() ? to : 0);
+  const from = useRef(at);
+  useEffect(() => {
+    const start = performance.now(), a = from.current;
+    let frame = 0;
+    const step = (now: number) => {
+      const p = calm() ? 1 : Math.min(1, Math.max(0, now - start) / ms);
+      from.current = a + (to - a) * (1 - (1 - p) ** 3);
+      setAt(from.current);
+      if (p < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [to, ms]);
+  return at;
 }

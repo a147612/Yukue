@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { isOver, summarize } from '../core/budget.ts';
+import { summarize } from '../core/budget.ts';
 import { addDays, addMonths, dayIn, daysBetween, daysInMonth, monthOf, weekday } from '../core/dates.ts';
 import { cost, sum } from '../core/money.ts';
 import { maybeSame } from '../core/notice.ts';
@@ -8,38 +8,24 @@ import { due, entryFor, upcoming, type Due } from '../core/recurring.ts';
 import type { Book, Category, Day, Entry, Month } from '../core/types.ts';
 import { save, stamp, useBook, type Change } from '../data/store.ts';
 import { EntryForm } from '../entry/EntryForm.tsx';
+import { EntryRow } from '../entry/EntryRow.tsx';
 import { openEntry } from '../entry/sheet.ts';
 import { Icon, Tick } from '../ui/Icons.tsx';
 import { dayLong, dayName, dayNear, monthLong, newestFirst, WEEK, whole, yuan } from '../ui/format.ts';
 import { calm, useDesk, useToday } from '../ui/hooks.ts';
 import { MARKS, markOf, steps } from '../ui/marks.ts';
 import { useLook } from '../ui/theme.ts';
-import { Chip, cx, LinkRow, Panel, Roll } from '../ui/parts.tsx';
-import { Tinted } from '../ui/pickers.tsx';
+import { Chip, cx, LinkRow, Panel } from '../ui/parts.tsx';
 import { say } from '../ui/toast.ts';
 import { Split } from './Budget.tsx';
+import { Hero, Trip } from './Hero.tsx';
 
 export function Home() {
   const book = useBook(), now = useToday(), desk = useDesk();
   const s = useMemo(() => summarize(book, now), [book, now]);
   const left = daysBetween(now, dayIn(monthOf(now), 31)) + 1;
-  const planned = s.plan > 0, over = isOver(s);
-  const hero = (
-    <div className="hero">
-      {!desk && <span className="sub">{dayLong(now)}</span>}
-      <div>
-        <span className="hero-label">{over ? '這個月超支' : planned ? '這個月還能花' : '這個月日常花了'}</span>
-        <Roll className="hero-num" value={over ? -s.remain : planned ? s.remain : s.spent} />
-      </div>
-      {planned && (
-        <div className="hero-side">
-          {!over && <span><small>{s.todayLeft < 0 ? '今天多花了' : '今天還能花'}</small><Roll value={Math.abs(s.todayLeft)} /></span>}
-          <span><small>離月底</small><b>{left} 天</b></span>
-        </div>
-      )}
-      {planned && s.travelSpent > s.travel && <a className="hero-note" href="#/analysis">旅遊另外花了 {whole(s.travelSpent)}{s.travel > 0 && `，比旅遊基金多 ${whole(s.travelSpent - s.travel)}`}，{over ? '沒算在裡面' : '沒從這裡扣'}</a>}
-    </div>
-  );
+  const planned = s.plan > 0;
+  const hero = <><Hero s={s} now={now} left={left} /><Trip s={s} book={book} now={now} /></>;
   if (desk) {
     return (
       <div className="cols-3">
@@ -219,17 +205,6 @@ function DayList({ day, now, list, cats }: { day: Day; now: Day; list: Entry[]; 
       {!list.length && <p>{day > now ? '還沒到這天' : '這天沒有花錢'}</p>}
       <button type="button" className="add-here" onClick={() => openEntry({ is: 'new', date: day })}><Icon name="plus" size={18} width={1.6} />記在{dayNear(day, now)}</button>
     </section>
-  );
-}
-
-export function EntryRow({ e, cat, date }: { e: Entry; cat?: Category; date?: string }) {
-  const name = e.note || cat?.name || '沒有分類';
-  return (
-    <button type="button" className="entry" onClick={() => openEntry({ is: 'edit', entry: e })}>
-      <Tinted cat={cat} />
-      <span className="entry-name"><span>{name}</span><span className="sub">{[date, e.note ? cat?.name : '', !date && e.time].filter(Boolean).join('　')}</span></span>
-      <span className="entry-amt">{e.kind === 'income' ? '+' : ''}{yuan(e.amount)}</span>
-    </button>
   );
 }
 
