@@ -25,7 +25,7 @@ beforeEach(async () => {
   ];
   await store.put(seed.map((c) => toRow('u', c.kind, c.rec)));
   const links = new Map([[await hashOf(CLAUDE), { uid: 'u', scope: 'claude' as const }], [await hashOf(PHONE), { uid: 'u', scope: 'phone' as const }]]);
-  env = { who: async (h) => links.get(h) ?? null, store: () => store, backup: null! };
+  env = { who: async (h) => links.get(h) ?? null, phoneLinks: async () => ({ l1: PHONE }), keep: async (uid, h) => uid === 'u' && links.get(h)?.scope === 'phone', store: () => store, backup: { userFor: async (jwt: string) => (jwt === 'signed-in' ? 'u' : null) } as Env['backup'] };
 });
 
 const call = async (path: string, body?: unknown, headers: Record<string, string> = {}) =>
@@ -51,6 +51,23 @@ describe('links', () => {
     expect((await call(`mcp/${CLAUDE}`)).status).toBe(405);
   });
   it('keeps to the day in Taiwan', () => expect(clockAt(Date.parse('2026-12-23T16:05:00Z'))).toEqual({ day: '2026-12-24', time: '00:05' }));
+});
+
+describe('phone links shown again', () => {
+  const me = { authorization: 'Bearer signed-in' };
+  it('are only for the person who signed in', async () => {
+    expect((await call('links')).status).toBe(401);
+    expect((await call('links', undefined, { authorization: 'Bearer someone' })).status).toBe(401);
+    // Having a link is not being signed in.
+    expect((await call('links', undefined, { authorization: `Bearer ${PHONE}` })).status).toBe(401);
+    expect((await call('links', undefined, { authorization: `Bearer ${CLAUDE}` })).status).toBe(401);
+    expect(await (await call('links', undefined, me)).json()).toEqual({ l1: PHONE });
+  });
+  it('are kept when made, unless they are not a phone link of theirs', async () => {
+    expect((await call('links', { token: PHONE })).status).toBe(401);
+    expect((await call('links', { token: PHONE }, me)).status).toBe(204);
+    for (const body of [{ token: CLAUDE }, { token: `yk_${'x'.repeat(40)}` }, { token: 1 }, {}, 'x']) expect((await call('links', body, me)).status).toBe(404);
+  });
 });
 
 describe('MCP', () => {

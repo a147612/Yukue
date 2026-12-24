@@ -105,7 +105,7 @@ jobs:
           done
           case "$body" in ゆくえ*) ;; *) echo "::error::No answer from $server"; exit 1 ;; esac
           wrong="yk_$(printf 'x%.0s' $(seq 40))"
-          for path in "mcp/$wrong" "quick/$wrong" "notice/$wrong" backup/run; do
+          for path in "mcp/$wrong" "quick/$wrong" "notice/$wrong" backup/run links; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$server/$path" -H 'Content-Type: application/json' -d '{}')
             [ "$code" = 401 ] || { echo "::error::$path gave $code without a link, not 401"; exit 1; }
           done
@@ -125,6 +125,11 @@ jobs:
             if [ "$code" != 401 ] || ! grep -q 42501 /tmp/t.out; then echo "::error::$t answered $code without a sign-in: $(head -c 200 /tmp/t.out)"; exit 1; fi
             echo "$t: closed"
           done
+          # The encrypted addresses are for the server alone. The rest are counts: these logs are public.
+          kept=$(jq -n '{query: "select has_column_privilege('"'authenticated', 'public.links', 'sealed', 'select'"') as open, (select count(*) from public.links where scope = '"'phone'"') as phone_links, (select count(sealed) from public.links) as can_be_shown"}' | curl -sS -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' --data-binary @- | tr -d ' ')
+          echo "$kept"
+          case "$kept" in *'"open":false'*) ;; *) echo "::error::The addresses of phone links can be read from outside the server"; exit 1 ;; esac
           jobs=$(curl -sS -X POST "https://api.supabase.com/v1/projects/$REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
             -H 'Content-Type: application/json' -d '{"query":"select jobname, schedule, active from cron.job where jobname = '"'yukue-drive-backup'"'"}')
           echo "$jobs"

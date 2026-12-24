@@ -3,7 +3,8 @@
 -- Safe to run again.
 --
 -- A link is the server's address plus a long random token. Only the token's
--- SHA-256 is kept, so nobody can take a link out of the database. Everyone
+-- SHA-256 is kept (0004 adds, for phone links, the token encrypted with a key
+-- of the server's), so nobody can take a link out of the database. Everyone
 -- sees and deletes only their own.
 
 create table if not exists public.links (

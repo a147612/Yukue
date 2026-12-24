@@ -79,14 +79,28 @@ class SupabaseDriveStore implements DriveStore {
 }
 
 export function supabaseEnv(url: string, secretKey: string, google: { id: string; secret: string } | null): Env {
-  const db = createClient(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const db = createClient(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } }), lock = `links:${secretKey}`;
   return {
-    async who(hash) {
-      const { data, error } = await db.from('links').select('id,user_id,scope,last_used_at').eq('token_hash', hash).maybeSingle();
+    async who(hash, token) {
+      const { data, error } = await db.from('links').select('id,user_id,scope,last_used_at,sealed').eq('token_hash', hash).maybeSingle();
       if (error) throw new Error(`link lookup failed: ${error.message}`);
       if (!data) return null;
-      if (!data.last_used_at || Date.now() - Date.parse(data.last_used_at as string) > 10 * 60_000) await db.from('links').update({ last_used_at: new Date().toISOString() }).eq('id', data.id);
+      const keep = data.scope === 'phone' && !(data.sealed && (await unseal(data.sealed as string, lock)));
+      if (keep || !data.last_used_at || Date.now() - Date.parse(data.last_used_at as string) > 10 * 60_000) {
+        await db.from('links').update({ last_used_at: new Date().toISOString(), ...(keep && { sealed: await seal(token, lock) }) }).eq('id', data.id);
+      }
       return { uid: data.user_id as string, scope: data.scope as Scope };
+    },
+    async phoneLinks(uid) {
+      const { data, error } = await db.from('links').select('id,sealed').eq('user_id', uid).eq('scope', 'phone').not('sealed', 'is', null);
+      if (error) throw new Error(`links: ${error.message}`);
+      const all = await Promise.all(data.map(async (l) => [l.id as string, await unseal(l.sealed as string, lock)] as const));
+      return Object.fromEntries(all.filter((x): x is readonly [string, string] => !!x[1]));
+    },
+    async keep(uid, hash, token) {
+      const { data, error } = await db.from('links').update({ sealed: await seal(token, lock) }).eq('user_id', uid).eq('scope', 'phone').eq('token_hash', hash).select('id');
+      if (error) throw new Error(`links: ${error.message}`);
+      return data.length > 0;
     },
     store: (uid) => new SupabaseStore(db, uid),
     backup: {

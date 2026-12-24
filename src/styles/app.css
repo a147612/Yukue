@@ -170,6 +170,8 @@ i { font-style: normal; }
 .steps { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 4px 0 8px 22px; font-size: 15px; }
 .steps li::marker { color: var(--sub); }
 .link-box { padding: 12px 16px; border-radius: calc(var(--round) * 18px); background: var(--field); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; user-select: all; }
+button.link-box { display: block; width: 100%; text-align: left; user-select: none; }
+.link-box .sub { display: block; }
 .big-line { font-size: 40px; font-weight: var(--num-weight); letter-spacing: var(--num-track); }
 .found { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
 

@@ -7,15 +7,21 @@ import { callTool, TOOLS } from './tools.ts';
 //   /mcp/<link>    Claude, over MCP's Streamable HTTP: one JSON-RPC POST, one JSON answer.
 //   /phone                     Shortcuts and the widget on the phone: one address for all of them.
 //   /notice, /quick, /today    The same, one by one, for what was set up before 0.3.1.
+//   /links        For the app, signed in: the phone links, to show them again. POST keeps a new one.
 //   /backup/…    the copy in Google Drive, see backup.ts.
-// A link ends in a long random token made in the app. Only its SHA-256 is
-// stored, and deleting it in the app cuts the connection at once. A phone link
-// can add an entry and read today's numbers, nothing else.
+// A link ends in a long random token made in the app. Its SHA-256 is stored,
+// and deleting it in the app cuts the connection at once. A phone link can add
+// an entry and read today's numbers, nothing else; its token is stored as
+// well, encrypted with a key that is not in the database.
 
 export type Scope = 'claude' | 'phone';
 export interface Env {
-  /** Whose link this is and what it may do. Null when there is no such link. */
-  who(hash: string): Promise<{ uid: string; scope: Scope } | null>;
+  /** Whose link this is and what it may do. Null when there is no such link. Keeps the token of a phone link, encrypted. */
+  who(hash: string, token: string): Promise<{ uid: string; scope: Scope } | null>;
+  /** The phone links of a person, id to token, as far as they were kept. */
+  phoneLinks(uid: string): Promise<Record<string, string>>;
+  /** Keeps the token of a phone link just made. False when it is not one of this person's. */
+  keep(uid: string, hash: string, token: string): Promise<boolean>;
   store(uid: string): Store;
   backup: BackupEnv;
 }
@@ -71,15 +77,26 @@ async function rpc(m: Rpc, open: () => Promise<Desk>, now: Clock): Promise<objec
   return { jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } };
 }
 
+/** For the app: whoever signed in sees the addresses of their own phone links. */
+async function links(req: Request, env: Env): Promise<Response> {
+  const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1], uid = jwt ? await env.backup.userFor(jwt) : null;
+  if (!uid) return json({ error: '登入過期了，重新登入一次' }, 401);
+  if (req.method === 'GET') return json(await env.phoneLinks(uid));
+  if (req.method !== 'POST') return none(405);
+  const { token } = (await req.json().catch(() => ({}))) as { token?: unknown };
+  return typeof token === 'string' && LINK.test(token) && (await env.keep(uid, await hashOf(token), token)) ? none(204) : json({ error: '沒有這條連結' }, 404);
+}
+
 export async function handle(req: Request, env: Env): Promise<Response> {
   if (req.method === 'OPTIONS') return none(204);
   const parts = new URL(req.url).pathname.split('/').filter(Boolean);
   const at = parts.indexOf('backup');
   if (at >= 0) return backup(req, parts.slice(at + 1), env.backup);
+  if (parts.at(-1) === 'links') return links(req, env);
   const route = parts.findLast((p) => ['mcp', 'phone', 'notice', 'quick', 'today'].includes(p));
   if (!route) return req.method === 'GET' ? new Response('ゆくえ\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8', ...CORS } }) : none(404);
 
-  const token = tokenOf(req, parts.at(-1)!), who = token ? await env.who(await hashOf(token)) : null;
+  const token = tokenOf(req, parts.at(-1)!), who = token ? await env.who(await hashOf(token), token) : null;
   if (!who || who.scope !== (route === 'mcp' ? 'claude' : 'phone')) return json({ error: '這條連結不能用：可能已經刪掉，或複製時少了幾個字。到ゆくえ的設定再建立一條。' }, 401);
   const store = env.store(who.uid), now = clockAt(store.now()), open = () => Desk.open(store);
 
