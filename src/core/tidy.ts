@@ -48,16 +48,24 @@ export function tidy(b: Book): Change[] {
   for (const r of b.recurring) if (!r.deleted && r.categoryId === 'home/utility' && r.bucket === 'fixed' && r.updatedAt < V2) put('recurring', r, { ...now('recurring', r), deleted: true });
 
   // Small categories that came later begin empty, right after the one they were part of or are most like. One that was deleted stays away.
-  const add = (id: string, name: string, after: Category) => {
-    if (!b.categories.some((c) => c.id === id)) out.set(`category ${id}`, { kind: 'category', rec: { id, name, kind: 'expense', parentId: after.parentId, sortOrder: after.sortOrder + 0.5, createdAt: after.createdAt, updatedAt: after.createdAt } });
+  const added: Category[] = [];
+  const small = (id: string) => [...b.categories, ...added].find((c) => c.id === id && !c.deleted);
+  const add = (id: string, name: string, after: Category | undefined) => {
+    if (!after || b.categories.some((c) => c.id === id)) return;
+    // Halfway to the next one, which may itself have come later.
+    const next = Math.min(after.sortOrder + 1, ...[...b.categories, ...added].map((c) => c.sortOrder).filter((n) => n > after.sortOrder));
+    const rec: Category = { id, name, kind: 'expense', parentId: after.parentId, sortOrder: (after.sortOrder + next) / 2, createdAt: after.createdAt, updatedAt: after.createdAt };
+    added.push(rec);
+    out.set(`category ${id}`, { kind: 'category', rec });
   };
-  const small = (id: string) => b.categories.find((c) => c.id === id && !c.deleted);
   // 滷味鹹酥雞 is two now. The first keeps the records and the target.
   const both = small('food/snack');
   if (both?.name === '滷味鹹酥雞') put('category', both, { ...both, name: '滷味' });
   if (both?.name === '滷味鹹酥雞' || both?.name === '滷味') add('food/fried', '鹹酥雞', both);
-  const meal = small('food/meal');
-  if (meal) add('food/ramen', '拉麵', meal);
+  add('food/ramen', '拉麵', small('food/meal'));
+  add('food/bbq', '燒肉', small('food/dine'));
+  add('food/night', '夜市小吃', small('food/fried'));
+  add('fun/activity', '體驗活動', small('fun/party'));
 
   // 固定收支 found in imported records used to begin after the last of them, and went on even when the bill had stopped.
   const early = b.recurring.filter((r) => !r.deleted && r.createdAt < V2 && r.updatedAt < V2 && r.categoryId !== 'home/utility' && r.rule.every === 'month');

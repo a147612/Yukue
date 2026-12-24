@@ -3,7 +3,7 @@ import { starterCategories } from './categories.ts';
 import { entry, item } from './fixtures.ts';
 import { emptyBook, withChanges } from './rows.ts';
 import { tidy } from './tidy.ts';
-import type { Book, Entry, Payment } from './types.ts';
+import type { Book, Category, Entry, Payment } from './types.ts';
 
 const at = Date.parse('2026-12-23T10:00Z'), later = Date.parse('2027-02-01T00:00Z');
 const way = (id: string, type: string, over: object = {}) => ({ id, name: id, type, sortOrder: 0, createdAt: 1, updatedAt: 1, ...over }) as Payment;
@@ -36,7 +36,7 @@ describe('records of an earlier version', () => {
     const before = starterCategories(1).filter((c) => c.id !== 'food/fried').map((c) => (c.id === 'food/snack' ? { ...c, name: '滷味鹹酥雞' } : c));
     const b = done(book({ categories: before, entries: [entry('2026-12-01', 90, { categoryId: 'food/snack' })] }));
     const food = b.categories.filter((c) => c.parentId === 'food').sort((x, y) => x.sortOrder - y.sortOrder).map((c) => c.name);
-    expect(food.slice(6, 10)).toEqual(['超商超市', '滷味', '鹹酥雞', '速食炸雞']);
+    expect(food.slice(7, 12)).toEqual(['超商超市', '滷味', '鹹酥雞', '夜市小吃', '速食炸雞']);
     expect(b.entries[0].categoryId).toBe('food/snack');
     expect(tidy(b)).toEqual([]);
     expect(tidy(book({}))).toEqual([]);
@@ -52,6 +52,21 @@ describe('records of an earlier version', () => {
     expect(food.slice(0, 3)).toEqual(['飯麵便當', '拉麵', '手搖飲']);
     expect(tidy(b)).toEqual([]);
     expect(tidy({ ...b, categories: b.categories.map((c) => (c.id === 'food/ramen' ? { ...c, deleted: true } : c)) })).toEqual([]);
+  });
+
+  it('puts what came later in the same order as a new book, from any earlier version', () => {
+    const inOrder = (cats: Category[]) => [...cats].sort((x, y) => x.sortOrder - y.sortOrder).map((c) => c.id);
+    const all = starterCategories(1), late = ['food/fried', 'food/ramen', 'food/bbq', 'food/night', 'fun/activity'];
+    const first = done(book({ categories: all.filter((c) => !late.includes(c.id)) }));
+    // One that got 鹹酥雞 and 拉麵 before the other three.
+    const second = done({ ...first, categories: first.categories.filter((c) => !late.slice(2).includes(c.id)) });
+    for (const b of [first, second]) {
+      expect(inOrder(b.categories)).toEqual(inOrder(all));
+      expect(new Set(b.categories.map((c) => c.sortOrder)).size).toBe(all.length);
+      expect(tidy(b)).toEqual([]);
+    }
+    expect(second.categories.find((c) => c.id === 'food/night')).toEqual(first.categories.find((c) => c.id === 'food/night'));
+    expect(tidy({ ...second, categories: second.categories.map((c) => (c.id === 'food/night' ? { ...c, deleted: true } : c)) })).toEqual([]);
   });
 
   it('takes water, power and gas for daily spending, unless that was set since', () => {
