@@ -32,6 +32,19 @@ describe('records of an earlier version', () => {
     expect(tidy(b)).toEqual([]);
   });
 
+  it('splits 滷味鹹酥雞 in two once, and leaves both alone after that', () => {
+    const before = starterCategories(1).filter((c) => c.id !== 'food/fried').map((c) => (c.id === 'food/snack' ? { ...c, name: '滷味鹹酥雞' } : c));
+    const b = done(book({ categories: before, entries: [entry('2026-12-01', 90, { categoryId: 'food/snack' })] }));
+    const food = b.categories.filter((c) => c.parentId === 'food').sort((x, y) => x.sortOrder - y.sortOrder).map((c) => c.name);
+    expect(food.slice(5, 9)).toEqual(['超商超市', '滷味', '鹹酥雞', '速食炸雞']);
+    expect(b.entries[0].categoryId).toBe('food/snack');
+    expect(tidy(b)).toEqual([]);
+    expect(tidy(book({}))).toEqual([]);
+    // A name given by hand, or one that was deleted, stays that way.
+    expect(tidy(book({ categories: before.map((c) => (c.id === 'food/snack' ? { ...c, name: '小吃' } : c)) }))).toEqual([]);
+    expect(tidy({ ...b, categories: b.categories.map((c) => (c.id === 'food/fried' ? { ...c, deleted: true } : c)) })).toEqual([]);
+  });
+
   it('takes water, power and gas for daily spending, unless that was set since', () => {
     const cats = starterCategories(1).map(({ bucket, ...c }) => ({ ...c, ...(bucket && c.id !== 'home/utility' && { bucket }) }));
     const power = item({ id: 'power', name: '電費', categoryId: 'home/utility', amount: 900, rule: { every: 'month', interval: 2, day: 5 }, createdAt: at, updatedAt: at });

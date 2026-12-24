@@ -10,7 +10,7 @@ type Big = { id: string; name: string; bucket: Bucket; small: Small[] };
  * from nothing end up with one set, and a rename keeps its records.
  */
 export const EXPENSE_TREE: Big[] = [
-  { id: 'food', name: '餐飲', bucket: 'daily', small: [['meal', '飯麵便當'], ['tea', '手搖飲'], ['dine', '餐廳'], ['hotpot', '火鍋'], ['light', '健康餐'], ['store', '超商超市'], ['snack', '滷味鹹酥雞'], ['fast', '速食炸雞'], ['cafe', '早餐咖啡'], ['sweet', '甜點零食'], ['drink', '箱裝飲料'], ['bar', '酒']] },
+  { id: 'food', name: '餐飲', bucket: 'daily', small: [['meal', '飯麵便當'], ['tea', '手搖飲'], ['dine', '餐廳'], ['hotpot', '火鍋'], ['light', '健康餐'], ['store', '超商超市'], ['snack', '滷味'], ['fried', '鹹酥雞'], ['fast', '速食炸雞'], ['cafe', '早餐咖啡'], ['sweet', '甜點零食'], ['drink', '箱裝飲料'], ['bar', '酒']] },
   { id: 'move', name: '交通', bucket: 'daily', small: [['commute', '通勤'], ['taxi', '計程車'], ['rail', '高鐵台鐵']] },
   { id: 'goods', name: '日用品', bucket: 'daily', small: [['clean', '清潔衛生'], ['house', '居家用品'], ['misc', '雜貨']] },
   { id: 'wear', name: '服飾美容', bucket: 'daily', small: [['clothes', '衣服'], ['shoes', '鞋子'], ['care', '保養品'], ['hair', '剪髮']] },
@@ -62,7 +62,8 @@ const WORDS: Record<string, string> = {
   'food/hotpot': '鍋 火鍋 麻辣鍋 小火鍋 壽喜燒 涮涮鍋 麻辣燙 鍋燒 薑母鴨 羊肉爐 石二鍋 築間 涮乃葉',
   'food/light': '健康餐 沙拉 舒肥 水煮餐 低卡',
   'food/store': '超商 超市 便利商店 茶葉蛋 販賣機 休息站 全家 7-11 711 小七 萊爾富 ok超商 全聯 家樂福 美廉社 lopia lawson',
-  'food/snack': '滷味 鹹酥雞 鹽酥雞 雞排 香腸 鴨頭 炸物 宵夜 臭豆腐',
+  'food/snack': '滷 滷味 滷蛋 豆干 鴨頭',
+  'food/fried': '炸 鹹酥雞 鹽酥雞 雞排 炸物 香腸 宵夜 臭豆腐',
   'food/fast': '漢堡 披薩 pizza 炸雞 薯條 速食 麥當勞 肯德基 摩斯 漢堡王 達美樂 必勝客 頂呱呱 subway',
   'food/cafe': '早餐 早午餐 三明治 吐司 蛋餅 豆漿 麵包 咖啡 拿鐵 美式 抓餅 麥味登 美而美 星巴克 路易莎 cama 85度c',
   'food/sweet': '蛋糕 甜點 甜甜圈 布丁 豆花 餅乾 零食 冰淇淋 霜淇淋 冰 剉冰 蛋塔 巧克力 大福 鬆餅 糖果 洋芋片',
@@ -121,7 +122,9 @@ const ON_TRIP: Record<string, string> = { food: 'trip/eat', move: 'trip/ride', g
 
 const read = (words: Record<string, string>, away: boolean) => Object.entries(words).flatMap(([id, list]) => list.split(' ').map((w) => ({ id, big: id.split('/')[0], word: fold(w), away })));
 const LOOKUP = [...read(AWAY, true), ...read(WORDS, false)];
-/** What may follow a word of one character for it to still say what the thing is: 鍋物, 麵店, 飯加蛋. */
+/** Words of one character that say it anywhere in a name: tea shops have 茶 in front as often as at the end, and 滷 and 炸 come before what was cooked. */
+const ANYWHERE = '茶滷炸';
+/** What may follow any other word of one character for it to still say what the thing is: 鍋物, 麵店, 飯加蛋. */
 const AFTER = /^($|[店館所屋攤鋪坊品物類飲湯子條線加]|\P{Script=Han})/u;
 
 /** Where a word last ends in a name, not counting spaces, or -1 when the name does not hold it. */
@@ -132,8 +135,8 @@ function endOf(word: string, name: string, spaced: string): number {
     return at ? fold(spaced.slice(0, at.index)).length + word.length : -1;
   }
   const end = name.lastIndexOf(word) + word.length;
-  // One character is part of another word more often than not, unless it comes last: 破冰船 is no 冰. Tea shops do put 茶 anywhere in their names.
-  return end < word.length || (word.length === 1 && word !== '茶' && !AFTER.test(name.slice(end))) ? -1 : end;
+  // One character is part of another word more often than not, unless it comes last: 破冰船 is no 冰.
+  return end < word.length || (word.length === 1 && !ANYWHERE.includes(word) && !AFTER.test(name.slice(end))) ? -1 : end;
 }
 
 /**
