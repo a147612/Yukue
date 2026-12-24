@@ -25,12 +25,26 @@ describe('guessing from the name', () => {
   it.each([
     ['牛肉鍋貼', 'food/meal'], ['麻辣鍋', 'food/hotpot'], ['巷口雞肉飯', 'food/meal'], ['珍珠奶茶', 'food/tea'], ['茶葉蛋', 'food/store'], ['韓式炸雞', 'food/fast'],
     ['７－１１', 'food/store'], ['水費', 'home/utility'], ['水餃', 'food/meal'], ['Netflix', 'subs/media'], ['電影票', 'fun/film'], ['貓咪', null], ['', null],
+    // One character counts at the end of a name, or before what kind of shop it is, but not inside another word.
+    ['草莓牛奶冰', 'food/sweet'], ['冰敷袋', null], ['冰箱', null], ['溜冰', 'fun/party'], ['阿姨麵店', 'food/meal'], ['炒飯加蛋', 'food/meal'], ['鍋物', 'food/hotpot'], ['平底鍋', 'goods/house'], ['酒精', 'goods/clean'], ['紅酒 2 瓶', 'food/bar'], ['藥師證書', null], ['茶小屋', 'food/tea'],
+    // Short Latin names stand on their own next to Chinese, spaces and digits aside.
+    ['台北 7-11', 'food/store'], ['7-11咖啡', 'food/cafe'], ['GU 外套', 'wear/clothes'], ['去ikea', 'goods/house'], ['cabinet', null], ['magnet', null],
+    // What only means a trip while on one.
+    ['教練課', null], ['體驗課', null], ['網路費', 'bill/phone'],
   ])('%s', (name, id) => expect(guess(name)).toBe(id));
   it('keeps to the categories asked for, and reads everyday words as travel on a trip', () => {
     expect(guess('牛肉麵', ['move'])).toBeNull();
     expect(guess('味噌拉麵', ['trip'])).toBe('trip/eat');
-    expect(guess('地方電車', ['trip'])).toBeNull();
+    expect(guess('地方小路', ['trip'])).toBeNull();
   });
+});
+
+describe('guessing on a trip', () => {
+  it.each([
+    ['北海破冰船', 'trip/ticket'], ['流冰健行', 'trip/ticket'], ['滑雪教練', 'trip/ticket'], ['和服體驗', 'trip/ticket'], ['夕陽遊船', 'trip/ticket'], ['泰式按摩', 'trip/ticket'],
+    ['抹茶冰', 'trip/eat'], ['Sunny Inn', 'trip/stay'], ['京都 APA', 'trip/stay'], ['溫泉旅館', 'trip/stay'], ['dinner', null], ['機場特快', 'trip/ride'], ['地方電車', 'trip/ride'],
+    ['沖繩 7-11', 'trip/eat'], ['會場物販', 'trip/shop'], ['日本網路', 'trip/net'], ['韓國 SIM 卡', 'trip/net'],
+  ])('%s', (name, id) => expect(guess(name, ['trip'])).toBe(id));
 });
 
 describe('names recorded before', () => {

@@ -71,19 +71,19 @@ const WORDS: Record<string, string> = {
   'move/commute': '公車 捷運 通勤 悠遊卡 一卡通 月票 youbike ubike 停車 加油 油錢',
   'move/taxi': '計程車 uber 小黃 taxi 55688',
   'move/rail': '高鐵 台鐵 火車 客運 統聯',
-  'goods/clean': '衛生紙 洗衣 洗衣精 洗衣球 洗碗精 清潔劑 垃圾袋 牙膏 牙刷 洗髮精 沐浴乳 口罩 濕紙巾',
-  'goods/house': '收納 衣架 電風扇 除濕 枕頭 棉被 床單 毛巾 燈泡 濾芯 五金 鍋具 餐具 傢俱 家具 ikea 宜得利 無印良品',
+  'goods/clean': '衛生紙 洗衣 洗衣精 洗衣球 洗碗精 清潔劑 垃圾袋 酒精 牙膏 牙刷 洗髮精 沐浴乳 口罩 濕紙巾',
+  'goods/house': '收納 衣架 電風扇 除濕 枕頭 棉被 床單 毛巾 燈泡 濾芯 五金 鍋具 平底鍋 不沾鍋 炒鍋 電鍋 快煮鍋 氣炸鍋 餐具 鞋架 鞋櫃 傢俱 家具 ikea 宜得利 無印良品',
   'goods/misc': '雜貨 文具 電池 大創 daiso 小北百貨 寶雅',
   'wear/clothes': '衣服 上衣 外套 褲 裙 襪 內衣 帽 uniqlo gu zara net',
   'wear/shoes': '鞋',
-  'wear/care': '乳液 保養 防曬 面膜 化妝 精華 洗面乳 護手霜 香水',
+  'wear/care': '乳液 保養 防曬 面膜 化妝 精華 洗面乳 護手霜 香水 按摩',
   'wear/hair': '剪髮 剪頭髮 染髮 燙髮 理髮 髮廊 護髮',
   'gear/part': '充電 傳輸線 滑鼠 鍵盤 耳機 airpods 保護貼 手機殼 記憶卡 隨身碟 行動電源 轉接',
   'gear/device': '手機 電腦 筆電 平板 iphone ipad mac 螢幕 相機 手錶 switch ps5',
   'fun/live': '演唱會 演出 應援 周邊 週邊 海報 粉絲 見面會 會場 抖內',
   'fun/game': '遊戲 steam dlc 課金 儲值 點數',
   'fun/film': '電影 影城 爆米花 威秀 秀泰',
-  'fun/party': '唱歌 ktv 錢櫃 好樂迪 密室 桌遊 夾娃娃 保齡球 展覽',
+  'fun/party': '唱歌 ktv 錢櫃 好樂迪 密室 桌遊 夾娃娃 保齡球 溜冰 滑冰 展覽',
   'fun/lottery': '彩券 樂透 大樂透 威力彩 刮刮樂 bingo 賓果 今彩',
   'learn/lesson': '鋼琴課 學費 課程 補習 家教',
   'learn/score': '樂譜 鋼琴 吉他 琴弦 琴椅 節拍器',
@@ -103,15 +103,38 @@ const WORDS: Record<string, string> = {
   'home/utility': '電費 水費 瓦斯 瓦斯費',
   'bill/phone': '電信 電話費 網路費 手機費 中華電信 台灣大哥大 遠傳',
   'bill/insure': '保險 保費',
-  'bill/tax': '稅 所得稅 牌照稅 燃料稅 地價稅 房屋稅',
+  'bill/tax': '稅 稅金 所得稅 牌照稅 燃料稅 地價稅 房屋稅',
   'subs/tool': 'claude chatgpt github icloud notion adobe google one',
   'subs/media': 'netflix spotify youtube yt disney kkbox 動畫瘋 apple music',
   'subs/member': '會員 年費 uber one costco 酷澎',
 };
-/** On a trip these words sort by what they are for there. */
+/** Words that say this only on a trip: at home 教練 is a gym and 網路 a bill. */
+const AWAY: Record<string, string> = {
+  'trip/ride': '特快 電車 地鐵 巴士 列車 渡輪 周遊券',
+  'trip/stay': 'inn 溫泉 膠囊',
+  'trip/ticket': '破冰船 流冰 遊船 觀光船 遊覽 導覽 體驗 教練 雪具 雪票 浮潛 潛水 衝浪 展望台 動物園 水族館 美術館 神社 城堡 入場 入園 按摩',
+  'trip/shop': '物販 紀念品 土產 名產',
+  'trip/net': '網路 sim',
+};
+/** On a trip everyday words sort by what they are for there. */
 const ON_TRIP: Record<string, string> = { food: 'trip/eat', move: 'trip/ride', goods: 'trip/shop', wear: 'trip/shop', gear: 'trip/shop', fun: 'trip/ticket', bill: 'trip/net' };
 
-const LOOKUP = Object.entries(WORDS).flatMap(([id, words]) => words.split(' ').map((w) => ({ id, big: id.split('/')[0], word: fold(w) })));
+const read = (words: Record<string, string>, away: boolean) => Object.entries(words).flatMap(([id, list]) => list.split(' ').map((w) => ({ id, big: id.split('/')[0], word: fold(w), away })));
+const LOOKUP = [...read(AWAY, true), ...read(WORDS, false)];
+/** What may follow a word of one character for it to still say what the thing is: 鍋物, 麵店, 飯加蛋. */
+const AFTER = /^($|[店館所屋攤鋪坊品物類飲湯子條線加]|\P{Script=Han})/u;
+
+/** Where a word last ends in a name, not counting spaces, or -1 when the name does not hold it. */
+function endOf(word: string, name: string, spaced: string): number {
+  if (/^[a-z0-9-]{1,4}$/.test(word)) {
+    // Short Latin words must stand alone, or `net` would be found in `netflix`.
+    const at = [...spaced.matchAll(new RegExp(`(?<![a-z0-9])${word}(?![a-z0-9])`, 'g'))].at(-1);
+    return at ? fold(spaced.slice(0, at.index)).length + word.length : -1;
+  }
+  const end = name.lastIndexOf(word) + word.length;
+  // One character is part of another word more often than not, unless it comes last: 破冰船 is no 冰. Tea shops do put 茶 anywhere in their names.
+  return end < word.length || (word.length === 1 && word !== '茶' && !AFTER.test(name.slice(end))) ? -1 : end;
+}
 
 /**
  * Guesses the category of a name never recorded before. The longest word it
@@ -119,16 +142,16 @@ const LOOKUP = Object.entries(WORDS).flatMap(([id, words]) => words.split(' ').m
  * last in Chinese: 牛肉鍋貼 is 鍋貼. With `within`, only those big categories.
  */
 export function guess(note: string, within?: readonly string[]): string | null {
-  const name = fold(note);
-  let best: { id: string; big: string; word: string; end: number } | null = null;
+  const name = fold(note), spaced = note.normalize('NFKC').toLowerCase(), trip = within?.includes('trip');
+  let best: { id: string; big: string; size: number; end: number } | null = null;
   for (const w of LOOKUP) {
     // A trip's own words are looked at together with everyday ones.
-    if (within && !within.includes(w.big) && !(within.includes('trip') && ON_TRIP[w.big])) continue;
-    const at = name.lastIndexOf(w.word);
-    // Short Latin words must stand alone, or `net` would be found in `netflix`.
-    if (at < 0 || (/^[a-z0-9-]{1,4}$/.test(w.word) && name !== w.word)) continue;
-    const end = at + w.word.length;
-    if (!best || w.word.length > best.word.length || (w.word.length === best.word.length && end > best.end)) best = { ...w, end };
+    if (w.away ? !trip : within && !within.includes(w.big) && !(trip && ON_TRIP[w.big])) continue;
+    const end = endOf(w.word, name, spaced);
+    if (end < 0) continue;
+    // A short Latin name says no more than a Chinese one of two characters: 7-11 咖啡 is coffee, like 全家咖啡.
+    const size = /^[a-z0-9-]{3,4}$/.test(w.word) && name !== w.word ? 2 : w.word.length;
+    if (!best || size > best.size || (size === best.size && end > best.end)) best = { id: w.id, big: w.big, size, end };
   }
   if (!best) return null;
   return within && !within.includes(best.big) ? ON_TRIP[best.big] : best.id;
