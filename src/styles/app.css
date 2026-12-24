@@ -116,9 +116,16 @@ i { font-style: normal; }
 
 /* ---- a trip and its fund ---- */
 .trip { display: block; width: 100%; padding: 14px 18px 12px; }
-.trip-head { display: flex; align-items: baseline; gap: 10px; font-size: 17px; font-weight: 500; }
-.trip-head .sub { margin-left: auto; font-size: 14px; font-weight: 400; }
-.trip-head b { font: var(--num-small) 27px/1.12 var(--num-font); }
+.tally { display: flex; align-items: baseline; gap: 10px; font-size: 17px; font-weight: 500; }
+.tally h2 { font: inherit; }
+.tally .sub { margin-left: auto; font-size: 14px; font-weight: 400; }
+.tally b, .tally .roll { font: var(--num-small) 27px/1.12 var(--num-font); }
+.tally > h2 + .roll { margin-left: auto; }
+.today-list { padding: 14px 18px; }
+.today-list > .tally:not(:last-child) { padding-bottom: 6px; }
+.today-list > .sub { margin-top: -4px; padding-bottom: 6px; font-size: 14px; }
+.today-list > .entry { animation: rise .35s var(--out) backwards; }
+.today-list > .add-here { margin-bottom: -8px; }
 .trip > svg { display: block; width: 100%; margin: 2px 0; overflow: visible; }
 .trip > svg path { fill: none; stroke-width: 2.5; stroke-linecap: round; }
 .trip .trip-rest { stroke: var(--hole); stroke-width: 2; stroke-dasharray: .1 6; }
@@ -129,7 +136,7 @@ i { font-style: normal; }
 .trip-ends { display: flex; justify-content: space-between; gap: 14px; font-size: 14px; color: var(--sub); white-space: nowrap; }
 .trip-ends > :first-child { min-width: min-content; text-align: right; }
 .trip-ends b { color: var(--ink); }
-.beyond .trip-head b, .beyond .trip-head .sub { color: var(--over); }
+.beyond .tally b, .beyond .tally .sub { color: var(--over); }
 .beyond .trip-plane { fill: var(--over); }
 .fund { width: 100%; margin: 4px 0 10px; border-collapse: collapse; font-size: 16px; }
 .fund th, .fund td { height: 38px; padding: 0; text-align: right; font-weight: 400; white-space: nowrap; }
@@ -371,6 +378,8 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .amount output span { display: inline-block; transform-origin: right bottom; animation: tap-in .2s var(--out) backwards; }
 .amount .empty { color: var(--sub); }
 @keyframes tap-in { from { opacity: .4; transform: translateY(7px); } }
+.ideas { min-height: 36px; }
+.ideas > .sub { flex: none; }
 .ideas .pill { padding-left: 10px; animation: rise .35s var(--out) backwards; }
 .cat-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px 0; }
 .cat-grid button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; font-size: 11px; line-height: 15px; white-space: nowrap; color: var(--sub); }

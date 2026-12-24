@@ -7,7 +7,7 @@ import { amounts, creditHeld, dueIn, numberIn } from './instalments.ts';
 import { sum } from './money.ts';
 import { due, dueFor, entryFor, occurrences, upcoming } from './recurring.ts';
 import { byHand } from './owner.ts';
-import { namesFor, suggest } from './suggest.ts';
+import { forAmount, namesFor, suggest } from './suggest.ts';
 
 const TODAY = '2026-12-23';
 
@@ -298,6 +298,19 @@ describe('suggest', () => {
   it('offers what is recorded most before anything is typed, at any hour', () => {
     const more = [...list, ...['2026-10-01', '2026-10-05', '2026-10-09', '2026-10-13'].map((d) => entry(d, 90, { note: '早餐店' })), entry(TODAY, 1200, { note: '遊戲', time: '23:50' })];
     expect(suggest(more, '', TODAY, 3).map((s) => s.note)).toEqual(['雞肉飯', '早餐店', '遊戲']);
+  });
+  it('looks up what goes with an amount typed first', () => {
+    const more = [...list, entry('2026-12-19', 60, { note: '雞肉飯', categoryId: 'drink' }), entry('2026-12-18', 1015, { note: '國外的書', fee: 15 }), entry('2026-12-17', 60, { note: '搬家', kind: 'income' })];
+    const found = (n: number) => { const f = forAmount(more, n, TODAY); return f && [f.fit, ...f.list.map((s) => `${s.note} ${s.amount}`)]; };
+    expect(found(110)).toEqual(['same', '雞肉飯 110']);
+    // The price it had then, and the category it has now.
+    expect(found(60)).toEqual(['same', '烤雞肉串 60', '雞肉飯 60']);
+    expect(forAmount(more, 60, TODAY)!.list[1].categoryId).toBe('food');
+    expect(found(1)).toEqual(['begins', '雞肉飯 110', '國外的書 1015']);
+    expect(found(13)).toEqual(['begins', '雞肉飯 130']);
+    expect(found(1000)).toEqual(['same', '國外的書 1015']);
+    expect(found(48)).toEqual(['near', 'Latte 45']);
+    expect(found(7000)).toBeNull();
   });
   it('leaves out what the app records or asks about by itself', () => {
     const at = { time: '12:10' }, b = { ...sampleBook(), entries: [...list,

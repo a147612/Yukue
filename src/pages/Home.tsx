@@ -17,7 +17,7 @@ import { dayLong, dayName, dayNear, monthLong, newestFirst, WEEK, whole, yuan } 
 import { calm, useDesk, useNear, useToday } from '../ui/hooks.ts';
 import { MARKS, markOf, steps } from '../ui/marks.ts';
 import { useLook } from '../ui/theme.ts';
-import { Chip, cx, LinkRow, money, MoneyInput, Panel } from '../ui/parts.tsx';
+import { Chip, cx, LinkRow, money, MoneyInput, Panel, Roll } from '../ui/parts.tsx';
 import { Tinted } from '../ui/pickers.tsx';
 import { say } from '../ui/toast.ts';
 import { Split } from './Budget.tsx';
@@ -28,7 +28,7 @@ export function Home() {
   const s = useMemo(() => summarize(book, now), [book, now]);
   const left = daysBetween(now, dayIn(monthOf(now), 31)) + 1;
   const planned = s.plan > 0;
-  const hero = <><Hero s={s} now={now} left={left} /><Trip s={s} book={book} now={now} /></>;
+  const hero = <><Hero s={s} now={now} left={left} /><Today book={book} now={now} /><Trip s={s} book={book} now={now} /></>;
   if (desk) {
     return (
       <div className="cols-3">
@@ -39,6 +39,25 @@ export function Home() {
     );
   }
   return <div className="col">{hero}<Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} /><Calendar book={book} now={now} perDay={s.daily / daysInMonth(s.month)} /><Owing book={book} /><Soon book={book} now={now} /></div>;
+}
+
+/** 今天花了: all that was spent today, with bills and trips, since the sum is that of the list. What each took is told once there is more than one of them: 今天還能花 goes by 日常 alone. */
+function Today({ book, now }: { book: Book; now: Day }) {
+  const [all, setAll] = useState(false);
+  const cats = useMemo(() => new Map(book.categories.map((c) => [c.id, c])), [book.categories]);
+  const list = useMemo(() => book.entries.filter((e) => !e.deleted && e.kind === 'expense' && e.date === now && (e.amount > 0 || e.fronted)).sort(newestFirst), [book.entries, now]);
+  const place = useMemo(() => placer(book), [book]);
+  const parts = ([['daily', '日常'], ['fixed', '固定'], ['travel', '旅遊']] as const).map(([id, name]) => ({ name, spent: sum(list.filter((e) => place(e) === id).map(cost)) })).filter((x) => x.spent > 0);
+  // One more than fits is shown rather than counted.
+  const shown = all || list.length <= 6 ? list : list.slice(0, 5);
+  return (
+    <section className="panel today-list" aria-label="今天花了">
+      <header className="tally"><h2>今天花了</h2><Roll value={sum(list.map(cost))} /></header>
+      {parts.length > 1 && <p className="sub">{parts.map((x) => `${x.name} ${whole(x.spent)}`).join('，')}</p>}
+      {shown.map((e) => <EntryRow key={e.id} e={e} cat={cats.get(e.categoryId)} />)}
+      {shown.length < list.length && <button type="button" className="add-here" onClick={() => setAll(true)}>還有 {list.length - shown.length} 筆</button>}
+    </section>
+  );
 }
 
 /** 先做這幾件事: what a new book still needs before 「還能花」 means anything. */

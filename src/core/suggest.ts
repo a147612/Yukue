@@ -32,9 +32,10 @@ function usual<T>(newestFirst: T[]): T {
  * first. Without: what is recorded most, whatever the time of day. Something
  * recorded 120 days ago counts half as much as today. The category is
  * the one the name was last given, so correcting it once is enough. Pass the
- * records that `relevant` picks for being on a trip or not.
+ * records that `relevant` picks for being on a trip or not. With `fits` only
+ * those records are offered.
  */
-export function suggest(entries: Entry[], text: string, now: Day, limit = 6): Suggestion[] {
+export function suggest(entries: Entry[], text: string, now: Day, limit = 6, fits?: (e: Entry) => boolean): Suggestion[] {
   const category = learned(entries);
   const want = fold(text);
   const groups = new Map<string, { list: Entry[]; score: number }>();
@@ -42,6 +43,7 @@ export function suggest(entries: Entry[], text: string, now: Day, limit = 6): Su
     if (e.deleted || e.kind !== 'expense' || e.source === 'recurring' || !e.note.trim()) continue;
     const name = fold(e.note);
     if (want && !name.includes(want)) continue;
+    if (fits && !fits(e)) continue;
     // All of it was for others: nothing to offer.
     if (!want && !mine(e)) continue;
     const age = Math.max(0, daysBetween(e.date, now));
@@ -70,6 +72,24 @@ export function suggest(entries: Entry[], text: string, now: Day, limit = 6): Su
     });
 }
 
+/** How what is offered goes with an amount: it cost just that, its price begins like that, or it cost about that. */
+export type Fit = 'same' | 'begins' | 'near';
+
+/**
+ * 符合金額的, for an amount typed before a name. While it is still being typed
+ * nothing may cost just that yet, so what its digits begin comes next, and
+ * then what is within a tenth of it. Null when nothing comes close. Prices go
+ * without the fee for paying abroad, as they are typed.
+ */
+export function forAmount(entries: Entry[], typed: number, now: Day, limit = 8): { fit: Fit; list: Suggestion[] } | null {
+  const tests: [Fit, (p: number) => boolean][] = [['same', (p) => p === typed], ['begins', (p) => String(p).startsWith(String(typed))], ['near', (p) => Math.abs(p - typed) <= typed / 10]];
+  for (const [fit, test] of tests) {
+    const list = suggest(entries, '', now, limit, (e) => test(price(e)));
+    if (list.length) return { fit, list };
+  }
+  return null;
+}
+
 /** 存到哪裡: what was put aside before, the latest first, and what is planned. */
 export function savingNames(book: Book, now: Day, limit = 6): { note: string; categoryId: string }[] {
   const was = book.entries.filter((e) => !e.deleted && e.kind === 'saving' && e.note.trim()).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
@@ -82,6 +102,6 @@ export function savingNames(book: Book, now: Day, limit = 6): { note: string; ca
 /** 這筆花在哪裡: for a payment that came without a name. What cost the same before comes first, then what is recorded most. */
 export function namesFor(e: Entry, book: Book, now: Day, limit = 6): Suggestion[] {
   const past = relevant(byHand(book, now), book.categories, false).filter((x) => x.id !== e.id && (!x.paymentId || !e.paymentId || x.paymentId === e.paymentId));
-  const same = suggest(past.filter((x) => onCard(x) === onCard(e)), '', now, limit), names = new Set(same.map((s) => fold(s.note)));
+  const same = suggest(past, '', now, limit, (x) => onCard(x) === onCard(e)), names = new Set(same.map((s) => fold(s.note)));
   return [...same, ...suggest(past, '', now, limit * 2).filter((s) => !names.has(fold(s.note)))].slice(0, limit);
 }

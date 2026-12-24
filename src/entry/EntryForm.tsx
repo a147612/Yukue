@@ -5,7 +5,7 @@ import { today } from '../core/dates.ts';
 import { frontedIn } from '../core/money.ts';
 import { byHand } from '../core/owner.ts';
 import { entryFor, type Due } from '../core/recurring.ts';
-import { namesFor, savingNames, suggest } from '../core/suggest.ts';
+import { forAmount, namesFor, savingNames, suggest, type Suggestion } from '../core/suggest.ts';
 import { fold } from '../core/text.ts';
 import type { Day, Entry } from '../core/types.ts';
 import { getBook, newId, save, stamp, useBook } from '../data/store.ts';
@@ -24,6 +24,8 @@ interface Draft extends Far {
   back: boolean;
   /** As typed: without the fee for paying abroad, unless `inside` says so, and with what was paid for others. */
   amount: string;
+  /** The amount was typed, not filled in along with a name: names are looked up by it, and picking one leaves it alone. */
+  typed: boolean;
   /** 幫別人墊. Empty: all of it was mine. */
   others: Part[];
   note: string;
@@ -43,9 +45,9 @@ const lastPayment = (): string | null => {
   return (ps.find((p) => p.id === last) ?? ps[0])?.id ?? null;
 };
 const blank = (date: Day = today()): Draft =>
-  ({ ...NEAR, kind: 'expense', back: false, amount: '', others: [], note: '', categoryId: null, picked: false, paymentId: lastPayment(), date, time: clock(), timed: false });
+  ({ ...NEAR, kind: 'expense', back: false, amount: '', typed: false, others: [], note: '', categoryId: null, picked: false, paymentId: lastPayment(), date, time: clock(), timed: false });
 const from = (e: Entry): Draft => ({
-  ...farFrom(e), others: partsFrom(e), kind: e.kind, back: !!e.back, note: e.note, categoryId: e.categoryId,
+  ...farFrom(e), typed: true, others: partsFrom(e), kind: e.kind, back: !!e.back, note: e.note, categoryId: e.categoryId,
   // A notification that named no shop leaves the category open too.
   picked: !(e.check && e.categoryId === 'other'), paymentId: e.paymentId, date: e.date,
   time: e.time ?? '', timed: !!e.time,
@@ -69,12 +71,24 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
   const split = expense && d.others.length > 0, fronted = split ? frontedFrom(d.others) : [], others = frontedIn({ fronted });
   const cost = costOf(d.amount, d, payment, likely, others), { amount } = cost;
 
+  const named = !!d.note.trim(), typed = d.typed ? money(d.amount) : 0;
+  const fits = useMemo(() => (expense && !entry && !due && !named && typed > 0 ? forAmount(relevant(byHand(book, now), book.categories, onTrip), typed, now) : undefined), [book, now, expense, entry, due, named, typed, onTrip]);
+  // A price on a button is what it fills in. Without one the amount stays as it is.
+  const priced = !entry && (!typed || fits?.fit === 'begins');
   const ideas = useMemo(() => {
+    if (fits !== undefined) return fits?.list ?? [];
     if (!expense || (entry?.note && fold(d.note) === fold(entry.note)) || due) return [];
-    if (entry && !d.note.trim()) return namesFor(entry, book, now, 8);
-    const list = suggest(relevant(d.note.trim() ? book.entries : byHand(book, now), book.categories, onTrip), d.note, now, d.note.trim() ? 6 : 8);
-    return list.filter((s) => !(fold(s.note) === fold(d.note) && (entry || s.amount === amount)));
-  }, [book, now, expense, entry, due, d.note, amount, onTrip]);
+    if (entry && !named) return namesFor(entry, book, now, 8);
+    const list = suggest(relevant(named ? book.entries : byHand(book, now), book.categories, onTrip), d.note, now, named ? 6 : 8);
+    return list.filter((s) => !(fold(s.note) === fold(d.note) && (!priced || s.amount === amount)));
+  }, [book, now, expense, entry, due, d.note, named, amount, priced, fits, onTrip]);
+  const pick = (s: Suggestion) => set({
+    note: s.note, categoryId: s.categoryId, picked: true,
+    ...(priced && { ...NEAR, amount: String(s.amount), typed: false }),
+    // Of the same price, so this only adds the fee it had.
+    ...((priced || (fits?.fit === 'same' && !split)) && s.fee !== undefined && farFrom(s)),
+    ...(!entry && s.paymentId && { paymentId: s.paymentId }),
+  });
 
   const kept = useMemo(() => (saving && !due ? savingNames(book, now).filter((s) => fold(s.note) !== fold(d.note)) : []), [book, now, saving, due, d.note]);
 
@@ -89,7 +103,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
   // Nearly always the same one of two or three, so the first is there already.
   const turn = (kind: Entry['kind']) => set({ kind, back: false, categoryId: kind === 'saving' ? bigs(book.categories, kind)[0]?.id ?? null : null, picked: false });
   // A fee typed for one amount says nothing about the next.
-  const type = (amount: string) => set({ amount, fee: null });
+  const type = (amount: string) => set({ amount, typed: !!amount, fee: null });
   const press = (k: string) => type(k === '⌫' ? d.amount.slice(0, -1) : cleanMoney(d.amount + k));
 
   const ask = expense ? '花在哪裡' : back ? '從哪裡拿回來' : saving ? '存到哪裡' : '從哪裡來';
@@ -149,11 +163,12 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
       </div>
       {split && <ForOthers whole={money(d.amount)} parts={d.others} saved={!!entry} onChange={(next) => set({ others: next, ...(frontedIn({ fronted: frontedFrom(next) }) !== others && { fee: null }) })} />}
       <input className="field" aria-label={ask} placeholder={`${ask}？`} value={d.note} onChange={(e) => rename(e.target.value)} enterKeyHint="done" autoComplete="off" />
-      {ideas.length > 0 && (
-        <div className="scroll-row ideas" aria-label={d.note ? '記過的' : '最常記的'}>
+      {(ideas.length > 0 || fits === null) && (
+        <div className="scroll-row ideas" aria-label={named ? '記過的' : fits ? '符合金額的' : '最常記的'}>
+          {fits === null ? <span className="sub">沒記過這個金額</span> : fits?.fit === 'near' && <span className="sub">差不多的</span>}
           {ideas.map((s) => (
-            <button key={s.note} type="button" className="pill" onClick={() => set({ note: s.note, categoryId: s.categoryId, picked: true, ...(!entry && { ...(s.fee === undefined ? { ...NEAR, amount: String(s.amount) } : farFrom(s)), ...(s.paymentId && { paymentId: s.paymentId }) }) })}>
-              <Tinted cat={cats.get(s.categoryId)} size={17} />{s.note}{!entry && <b>{yuan(s.amount)}</b>}
+            <button key={s.note} type="button" className="pill" onClick={() => pick(s)}>
+              <Tinted cat={cats.get(s.categoryId)} size={17} />{s.note}{priced && <b>{yuan(s.amount)}</b>}
             </button>
           ))}
         </div>

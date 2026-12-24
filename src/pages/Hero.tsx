@@ -68,7 +68,7 @@ export function Trip({ s, book, now }: { s: Summary; book: Book; now: Day }) {
   return (
     <>
       <button type="button" className={cx('panel trip', over && 'beyond')} onClick={() => setOpen(true)}>
-        <span className="trip-head"><span>旅遊</span><span className="sub">{!has ? '這個月花了' : over ? '超過基金' : '基金還有'}</span><b>{whole(has ? Math.abs(left) : spent)}</b></span>
+        <span className="tally"><span>旅遊</span><span className="sub">{!has ? '這個月花了' : over ? '超過基金' : '基金還有'}</span><b>{whole(has ? Math.abs(left) : spent)}</b></span>
         <svg viewBox="0 -3 300 42" aria-hidden="true">
           <path className="trip-rest" d={leg(0, 1)} />
           {stop > 0 && <path className="trip-gone" d={leg(0, Math.min(t, stop))} />}
