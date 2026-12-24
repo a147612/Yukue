@@ -81,6 +81,16 @@ describe('MCP', () => {
     await change({ foreign_fee: 'null' });
     expect(now()).toEqual([999, undefined]);
   });
+  it('takes the fee on what a company pays for too', async () => {
+    const add = (await tool('save_recurring', { name: '遠方工具', amount: 220, category: 'subs/tool', payment: '星海卡', every: 'month', day: 9, foreign_fee: true })).text, id = /id (\S+)/.exec(add)![1];
+    const change = async (x: object) => (await tool('save_recurring', { id, ...x })).text;
+    expect(add).toContain('223 (含國外手續費 3)');
+    expect(await change({ covered: 2000 })).toContain('253 (含國外手續費 33, 公司補助 2,000 不在金額裡)');
+    expect(await change({ day: 10 })).toContain('253 (含國外手續費 33, 公司補助 2,000');
+    expect(await change({ amount: 230, foreign_fee: 'true' })).toContain('263 (含國外手續費 33, 公司補助 2,000');
+    expect(await change({ covered: 'null' })).toContain('233 (含國外手續費 3)');
+    expect((await tool('save_recurring', { id, foreign_fee: null, covered: 2000 })).bad).toBe(true);
+  });
   it('goes by the rate of the card, also for a recurring item', async () => {
     await tool('save_payment', { payment: '星海卡', foreign_fee_rate: 2 });
     expect((await tool('get_setup')).text).toContain('國外手續費 2%');

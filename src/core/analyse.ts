@@ -155,11 +155,11 @@ export function statementDays(m: Month, day: number): [Day, Day] {
   return [new Date(Date.parse(before) + 86_400_000).toISOString().slice(0, 10), end];
 }
 
-/** What a card's statement should hold. */
+/** What a card's statement should hold, with what someone else pays for: the bank does not know about that. */
 export function statement(b: Book, cardId: string, m: Month, day: number): { list: Entry[]; instalments: { id: string; name: string; amount: number }[]; total: number; ticked: number } {
   const [from, to] = statementDays(m, day);
   const list = spending(b).filter((e) => e.paymentId === cardId && e.date >= from && e.date <= to).sort((x, y) => x.date.localeCompare(y.date) || (x.time ?? '').localeCompare(y.time ?? ''));
   const instalments = b.instalments.filter((i) => !i.deleted && i.paymentId === cardId).map((i) => ({ id: i.id, name: i.name, amount: stillDue(b, i, m) })).filter((i) => i.amount > 0);
-  const extra = instalments.map((i) => i.amount);
-  return { list, instalments, total: sum([...list.map((e) => e.amount), ...extra]), ticked: sum([...list.filter((e) => e.reconciledOn).map((e) => e.amount), ...extra]) };
+  const extra = instalments.map((i) => i.amount), charge = (e: Entry) => sum([e.amount, e.covered ?? 0]);
+  return { list, instalments, total: sum([...list.map(charge), ...extra]), ticked: sum([...list.filter((e) => e.reconciledOn).map(charge), ...extra]) };
 }

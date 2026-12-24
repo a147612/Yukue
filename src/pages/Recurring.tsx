@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { onCard } from '../core/abroad.ts';
 import { bucketsOf } from '../core/categories.ts';
 import { addMonths, dayIn, dayOf, monthOf } from '../core/dates.ts';
 import { findRecurring, pairs, type Found } from '../core/findRecurring.ts';
@@ -110,6 +111,7 @@ function Editor({ book, now, d: first, isNew, onDone }: { book: Book; now: Day; 
     const next = { ...d, name: d.name.trim(), amount: cost.amount, start: d.start || (rule.every === 'week' ? now : `${monthOf(now)}-01`) };
     if (!next.end) delete next.end;
     if (cost.fee !== undefined) next.fee = cost.fee; else delete next.fee;
+    if (cost.covered) next.covered = cost.covered; else delete next.covered;
     const rec: Item = { ...next, createdAt: old?.createdAt ?? at, updatedAt: at };
     // The day was moved after this month's was already recorded: the new day does not ask for it again.
     if (old && JSON.stringify(old.rule) !== JSON.stringify(rec.rule) && rec.rule.every !== 'week') {
@@ -131,8 +133,8 @@ function Editor({ book, now, d: first, isNew, onDone }: { book: Book; now: Day; 
       <input className="field" aria-label="名字" placeholder={d.kind === 'expense' ? '房租、電信、通勤…' : '薪資、獎金…'} value={d.name} onChange={(e) => set({ name: e.target.value })} autoComplete="off" />
       <label className="line"><span>金額{d.mode === 'ask' && <span className="sub">每次記下前都能改</span>}</span><MoneyInput label="金額" placeholder="0" value={amount} onChange={(v) => type({ amount: v, fee: null })} /></label>
       <CategoryPicker cats={book.categories} kind={d.kind} value={d.categoryId || null} onChange={setCategory} />
-      {d.kind === 'expense' && <PayRow payments={book.payments} value={d.paymentId} far={far} cost={cost} onPay={(paymentId) => { set({ paymentId }); type({ fee: null }); }} onFar={type} />}
-      {!!cost.fee && <p className="note">每次一共 {yuan(cost.amount)} 元，手續費 {yuan(cost.fee)} 元在裡面。</p>}
+      {d.kind === 'expense' && <PayRow payments={book.payments} value={d.paymentId} far={far} cost={cost} bill onPay={(paymentId) => { set({ paymentId }); type({ fee: null }); }} onFar={type} />}
+      {!!cost.fee && <p className="note">{cost.covered ? `每次刷 ${yuan(onCard(cost))} 元，自己花的是` : '每次一共'} {yuan(cost.amount)} 元，手續費 {yuan(cost.fee)} 元在裡面。</p>}
       <Seg label="多久一次" options={[{ id: 'week', name: '每週' }, { id: 'month', name: '每月' }, { id: 'year', name: '每年' }]} value={rule.every} onChange={every} />
       {rule.every === 'week' && (
         <div role="group" aria-label="星期幾" className="weekdays">

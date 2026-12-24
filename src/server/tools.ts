@@ -54,25 +54,32 @@ function payment(d: Desk, v: unknown): string | null {
   if (!p) throw new Wrong(`No way to pay "${String(v)}". There are: ${ways(d).map((x) => x.name).join(', ')}`);
   return p.id;
 }
-/** What `foreign_fee` asks for, on an entry or a recurring item. `amount` is the new one if one was given. */
-function withFee<T extends { kind: Entry['kind']; amount: number; fee?: number; paymentId: string | null }>(d: Desk, x: T, given: unknown, amount?: number): T {
-  // A client that read the list of tools before this field was in it sends everything as text.
-  const asked = given === 'true' ? true : given === 'false' || given === 'null' || given === '' ? null : given;
-  const { fee: old, ...rest } = x, way = d.book.payments.find((p) => p.id === x.paymentId), rate = rateOf(way);
-  if (asked === null || asked === false || (asked === undefined && (old === undefined || x.kind !== 'expense' || way?.type !== 'card'))) return { ...rest, amount: amount ?? price(x) } as T;
-  if (x.kind !== 'expense' || way?.type !== 'card') throw new Wrong('foreign_fee is for an expense paid by credit card');
-  if (asked === true) return { ...rest, ...charged(amount ?? price(x), rate, false) } as T;
-  if (asked === undefined) return { ...rest, ...(amount === undefined ? { amount: x.amount, fee: old } : charged(amount, rate, true)) } as T;
+/** A client that read the list of tools before a field was in it sends everything as text. */
+const plain = (v: unknown) => (v === 'true' ? true : v === 'false' || v === 'null' || v === '' ? null : v);
+/** What `foreign_fee` and `covered` ask for, on an entry or a recurring item. `amount` is the new one if one was given. */
+function withFee<T extends { kind: Entry['kind']; amount: number; fee?: number; covered?: number; paymentId: string | null }>(d: Desk, x: T, given: { foreign_fee?: unknown; covered?: unknown }, amount?: number): T {
+  const asked = plain(given.foreign_fee), cover = plain(given.covered), { fee: old, covered: was, ...rest } = x;
+  const way = d.book.payments.find((p) => p.id === x.paymentId), rate = rateOf(way), byCard = x.kind === 'expense' && way?.type === 'card';
+  if (asked === null || asked === false || (asked === undefined && (old === undefined || !byCard))) {
+    if (cover) throw new Wrong('covered goes together with foreign_fee');
+    return { ...rest, amount: amount ?? price(x) } as T;
+  }
+  if (!byCard) throw new Wrong('foreign_fee is for an expense paid by credit card');
+  const covered = cover === undefined ? was : cover === null ? 0 : amountOf(cover, 'covered');
+  if (asked === true || (asked === undefined && amount === undefined && cover !== undefined)) return { ...rest, ...charged(amount ?? price(x), rate, false, undefined, covered) } as T;
+  if (asked === undefined) return amount === undefined ? x : { ...rest, ...charged(amount, rate, true, undefined, covered) } as T;
   const whole = amount ?? x.amount, fee = amountOf(asked, 'foreign_fee');
   if (fee > whole) throw new Wrong('foreign_fee cannot be more than the amount it is part of');
-  return { ...rest, amount: whole, fee } as T;
+  return { ...rest, ...charged(whole, rate, true, fee, covered) } as T;
 }
+const feeLine = (r: Recurring) => (r.fee === undefined ? '' : ` (含國外手續費 ${money(r.fee)}${r.covered ? `, 公司補助 ${money(r.covered)} 不在金額裡` : ''})`);
+const COVERED: Json = { type: ['number', 'null'], description: '公司補助: 台幣元 that the same card payment took besides, paid back by someone else such as an employer. Not part of amount and not counted as spent, but the foreign_fee is worked out on it too, and the card statement shows it. Goes together with foreign_fee. null: none.' };
 const FEE: Json = { type: ['number', 'boolean', 'null'], description: '國外交易手續費, for a credit card payment abroad or to a foreign website. true: amount is the price without it, so the fee is worked out from the card\'s rate and added. A number: how much of amount was the fee; amount holds it already and stays. null: takes a fee off again, also out of amount. Ask when it is not clear whether an amount holds the fee.' };
 const payName = (d: Desk, id: string | null) => (id && d.book.payments.find((p) => p.id === id)?.name) || '支付方式沒記';
 
 function line(d: Desk, e: Entry): string {
   const more = [
-    e.foreign && `${e.foreign.currency} ${money(e.foreign.amount)}`, e.fee !== undefined && `含國外手續費 ${money(e.fee)}`, e.check && '通知記的，還沒確認', e.recurringId && '固定收支',
+    e.foreign && `${e.foreign.currency} ${money(e.foreign.amount)}`, e.fee !== undefined && `含國外手續費 ${money(e.fee)}`, e.covered && `公司補助 ${money(e.covered)} 不在金額裡`, e.check && '通知記的，還沒確認', e.recurringId && '固定收支',
   ].filter(Boolean);
   return `${e.date}${e.time ? ` ${e.time}` : ''} ${e.kind === 'income' ? '+' : ''}${money(e.amount)} ${e.note || '（沒有名字）'} [${path(d, e.categoryId)}, ${payName(d, e.paymentId)}${more.length ? `, ${more.join(', ')}` : ''}] id ${e.id}`;
 }
@@ -90,6 +97,7 @@ const FIELDS: Json = {
   category: { type: 'string', description: 'Small category as 「餐飲/手搖飲」 or its id. For a new entry, leave it out to use what this name was given last time.' },
   payment: { type: ['string', 'null'], description: '現金 or the name of a credit card, or null when not known. LINE Pay and Apple Pay are the credit card.' },
   foreign_fee: FEE,
+  covered: COVERED,
   bucket: { type: ['string', 'null'], enum: ['fixed', 'daily', 'travel', null], description: 'Only to count this one entry elsewhere than its category does.' },
 };
 const read = { readOnlyHint: true, openWorldHint: false }, write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, harsh = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
@@ -146,7 +154,7 @@ export const TOOLS: Tool[] = [
         const known = kind === 'expense' ? categoryFor(name, d.book.entries, d.book.categories) : null;
         const categoryId = x.category ? category(d, x.category, kind).id : known ?? (kind === 'income' ? 'in' : 'other');
         return withFee(d, { id: `claude-${at}-${i}`, createdAt: at, updatedAt: at, kind, date: dayOr(x.date, now.day), ...(x.time ? { time: clockOf(x.time) } : {}), amount: amountOf(x.amount), categoryId, paymentId: payment(d, x.payment), note: name, source: 'claude',
-          ...(x.bucket ? { bucket: x.bucket as Bucket } : {}) } as Entry, x.foreign_fee);
+          ...(x.bucket ? { bucket: x.bucket as Bucket } : {}) } as Entry, x);
       });
       await d.save(`記了 ${recs.length} 筆`, recs.map((rec) => ({ kind: 'entry', rec })));
       return `Recorded ${recs.length}:\n${recs.map((e) => `- ${line(d, e)}`).join('\n')}`;
@@ -165,7 +173,7 @@ export const TOOLS: Tool[] = [
         const nextBucket = x.bucket === undefined ? bucket : (x.bucket as Bucket | null) ?? undefined;
         return withFee(d, { ...rest, kind, ...(check && !x.checked && { check }), ...(nextBucket && { bucket: nextBucket }),
           ...(x.date !== undefined && { date: dayOr(x.date, e.date) }), ...(x.time !== undefined && { time: clockOf(x.time) }), ...(x.name !== undefined && { note: String(x.name).trim() }),
-          ...(x.category !== undefined && { categoryId: category(d, x.category, kind).id }), ...(x.payment !== undefined && { paymentId: payment(d, x.payment) }) } as Entry, x.foreign_fee, x.amount === undefined ? undefined : amountOf(x.amount));
+          ...(x.category !== undefined && { categoryId: category(d, x.category, kind).id }), ...(x.payment !== undefined && { paymentId: payment(d, x.payment) }) } as Entry, x, x.amount === undefined ? undefined : amountOf(x.amount));
       });
       await d.save(`改了 ${recs.length} 筆`, recs.map((rec) => ({ kind: 'entry', rec })));
       return `Changed ${recs.length}:\n${recs.slice(0, 50).map((e) => `- ${line(d, e)}`).join('\n')}`;
@@ -231,7 +239,7 @@ export const TOOLS: Tool[] = [
       return [
         'Categories:', ...tree,
         'Ways to pay:', ...ways(d).map((p) => `- ${p.name} (${p.id}, ${p.type}${p.statementDay ? `, 結帳日 ${p.statementDay}` : ''}${p.creditLimit ? `, 額度 ${money(p.creditLimit)}` : ''}${p.type === 'card' ? `, 國外手續費 ${rateOf(p)}%` : ''})`),
-        'Recurring:', ...live(d.book.recurring).map((r) => `- ${r.name} ${r.kind === 'income' ? '+' : ''}${money(r.amount)}${r.fee === undefined ? '' : ` (含國外手續費 ${money(r.fee)})`}, ${ruleLine(r.rule)}, ${r.mode}, ${path(d, r.categoryId)}, ${payName(d, r.paymentId)}, from ${r.start}${r.end ? ` to ${r.end}` : ''} id ${r.id}`),
+        'Recurring:', ...live(d.book.recurring).map((r) => `- ${r.name} ${r.kind === 'income' ? '+' : ''}${money(r.amount)}${feeLine(r)}, ${ruleLine(r.rule)}, ${r.mode}, ${path(d, r.categoryId)}, ${payName(d, r.paymentId)}, from ${r.start}${r.end ? ` to ${r.end}` : ''} id ${r.id}`),
         'Instalments:', ...live(d.book.instalments).map((i) => `- ${i.name} ${money(i.total)} in ${i.count} from ${i.firstMonth}, now ${numberIn(i, m)}, each ${money(amounts(i).at(-1)!)}, ${payName(d, i.paymentId)} id ${i.id}`),
         b ? `Targets since ${b.month}: 每月總額 ${b.total ? money(b.total) : 'not set'}, 收入 ${b.income ? money(b.income) : 'worked out from the records'}, 旅遊基金 ${money(b.travelFund)}, ${Object.entries(b.limits).map(([id, n]) => `${path(d, id)} ${money(n)}`).join(', ')}` : 'No targets set.',
       ].join('\n');
@@ -259,7 +267,7 @@ export const TOOLS: Tool[] = [
     name: 'save_recurring', title: '固定收支', annotations: write,
     description: 'Add a recurring bill or income, or change one by id. mode auto records it on its day; ask shows it in the app to confirm, with the amount open to change. end stops it.',
     inputSchema: obj({
-      id: { type: 'string', description: 'Leave out to add.' }, name: { type: 'string' }, kind: { type: 'string', enum: ['expense', 'income'] }, amount: { type: 'number' }, category: { type: 'string' }, payment: { type: ['string', 'null'] }, foreign_fee: FEE,
+      id: { type: 'string', description: 'Leave out to add.' }, name: { type: 'string' }, kind: { type: 'string', enum: ['expense', 'income'] }, amount: { type: 'number' }, category: { type: 'string' }, payment: { type: ['string', 'null'] }, foreign_fee: FEE, covered: COVERED,
       every: { type: 'string', enum: ['week', 'month', 'year'] }, weekdays: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'For week: 0 is Sunday.' }, interval: { type: 'integer', minimum: 1, maximum: 12, description: 'For month: every how many months.' }, month: { type: 'integer', minimum: 1, maximum: 12 }, day: { type: 'integer', minimum: 1, maximum: 31, description: '31 is the last day of any month.' },
       mode: { type: 'string', enum: ['auto', 'ask'] }, bucket: { type: 'string', enum: ['fixed', 'daily', 'travel'], description: 'fixed is taken off before 還能花 is worked out.' }, start: { type: 'string', description: 'YYYY-MM-DD, the first time it was paid. It may lie in the past: nothing is recorded for months before the item was added, nor for a bill that is in the records already. Default: this month.' }, end: { type: ['string', 'null'], description: 'YYYY-MM-DD, the last time it was paid, for one that has stopped.' }, delete: { type: 'boolean' },
     }),
@@ -279,9 +287,9 @@ export const TOOLS: Tool[] = [
       const start = a.start !== undefined ? dayOr(a.start, now.day) : old?.start ?? (rule.every === 'week' ? now.day : `${monthOf(now.day)}-01`);
       const { end: _, ...kept } = old ?? ({} as Recurring), end = a.end === undefined ? old?.end : a.end === null ? undefined : dayOr(a.end, '');
       const rec: Recurring = withFee(d, { ...kept, id: old?.id ?? `claude-${at}`, createdAt: old?.createdAt ?? at, updatedAt: at, name, kind, amount: old?.amount ?? amountOf(a.amount), categoryId: cat, paymentId: a.payment === undefined ? old?.paymentId ?? null : payment(d, a.payment),
-        bucket: (a.bucket as Bucket | undefined) ?? old?.bucket ?? (rule.every === 'week' ? bucketsOf(d.book.categories).get(cat) ?? 'daily' : 'fixed'), rule, mode: a.mode === undefined ? old?.mode ?? 'ask' : a.mode === 'auto' ? 'auto' : 'ask', start, ...(end && { end }) } as Recurring, a.foreign_fee, a.amount === undefined ? undefined : amountOf(a.amount));
+        bucket: (a.bucket as Bucket | undefined) ?? old?.bucket ?? (rule.every === 'week' ? bucketsOf(d.book.categories).get(cat) ?? 'daily' : 'fixed'), rule, mode: a.mode === undefined ? old?.mode ?? 'ask' : a.mode === 'auto' ? 'auto' : 'ask', start, ...(end && { end }) } as Recurring, a, a.amount === undefined ? undefined : amountOf(a.amount));
       await d.save(`${old ? '改' : '加'}固定收支「${name}」`, [{ kind: 'recurring', rec }]);
-      return `${old ? 'Changed' : 'Added'} ${rec.name} ${money(rec.amount)}${rec.fee === undefined ? '' : ` (含國外手續費 ${money(rec.fee)})`}, ${ruleLine(rec.rule)}, ${rec.mode}, from ${rec.start}${rec.end ? ` to ${rec.end}` : ''} id ${rec.id}`;
+      return `${old ? 'Changed' : 'Added'} ${rec.name} ${money(rec.amount)}${feeLine(rec)}, ${ruleLine(rec.rule)}, ${rec.mode}, from ${rec.start}${rec.end ? ` to ${rec.end}` : ''} id ${rec.id}`;
     },
   },
   {

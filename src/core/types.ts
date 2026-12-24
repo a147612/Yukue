@@ -57,6 +57,8 @@ export interface Entry extends Base {
   amount: number;
   /** How much of the amount was 國外交易手續費. Present, if only as 0, on a card payment abroad. */
   fee?: number;
+  /** 公司補助: what the card was charged besides, and someone else pays. It is not in the amount, but the fee is taken on it too. */
+  covered?: number;
   /** A small category, or a big one when it is not sorted further. */
   categoryId: string;
   /** null: not known, as in every record from the old app. */
@@ -89,8 +91,9 @@ export interface Recurring extends Base {
   name: string;
   kind: 'expense' | 'income';
   amount: number;
-  /** As on an entry. */
+  /** Both as on an entry. */
   fee?: number;
+  covered?: number;
   categoryId: string;
   paymentId: string | null;
   bucket: Bucket;

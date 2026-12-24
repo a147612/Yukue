@@ -89,6 +89,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
     const time = d.timed || d.date === now ? d.time : '';
     if (time) rec.time = time; else delete rec.time;
     if (cost.fee !== undefined) rec.fee = cost.fee; else delete rec.fee;
+    if (cost.covered) rec.covered = cost.covered; else delete rec.covered;
     delete rec.check;
     // A bucket set for the old category would hold the entry in the wrong place.
     if (entry?.bucket && !entry.recurringId && entry.categoryId !== rec.categoryId) delete rec.bucket;

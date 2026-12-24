@@ -93,7 +93,7 @@ export function entryFor({ item, date }: Due, at: number, amount = item.amount):
     kind: item.kind,
     date,
     amount,
-    ...(item.fee !== undefined && amount === item.amount && { fee: item.fee }),
+    ...(item.fee !== undefined && amount === item.amount && { fee: item.fee, ...(item.covered && { covered: item.covered }) }),
     categoryId: item.categoryId,
     paymentId: item.paymentId,
     note: item.name,

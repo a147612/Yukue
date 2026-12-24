@@ -24,13 +24,19 @@ export function feeWithin(total: number, rate: number): number {
   return Math.max(0, feeOn(Math.min(about, total), rate));
 }
 
-/** What the shop charged: the first of the two lines on the statement. */
+/** An amount without the fee in it. */
 export const price = (e: { amount: number; fee?: number }): number => sum([e.amount, -(e.fee ?? 0)]);
+/** What the shop charged the card: the first of the two lines on the statement. */
+export const onCard = (e: { amount: number; fee?: number; covered?: number }): number => sum([price(e), e.covered ?? 0]);
 
-/** `typed` with the fee added to it, or taken to be in it already. A fee given by hand counts as it is. */
-export function charged(typed: number, rate: number, inside: boolean, given?: number): { amount: number; fee: number } {
-  const fee = Math.min(given ?? (inside ? feeWithin(typed, rate) : feeOn(typed, rate)), inside ? typed : Infinity);
-  return { amount: inside ? typed : sum([typed, fee]), fee };
+/**
+ * `typed` with the fee added to it, or taken to be in it already. A fee given
+ * by hand counts as it is. `covered` is charged besides and paid by someone
+ * else, but not the fee on it.
+ */
+export function charged(typed: number, rate: number, inside: boolean, given?: number, covered = 0): { amount: number; fee: number; covered?: number } {
+  const all = sum([typed, covered]), fee = Math.min(given ?? (inside ? feeWithin(all, rate) : feeOn(all, rate)), inside ? typed : Infinity);
+  return { amount: inside ? typed : sum([typed, fee]), fee, ...(covered > 0 && { covered }) };
 }
 
 /** Whether to expect a fee: the same thing had one last time, or this is a trip and the last card payment on it had one. */

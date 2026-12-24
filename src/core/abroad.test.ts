@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { charged, feeOn, feeWithin, likelyAbroad, price, rateOf } from './abroad.ts';
+import { charged, feeOn, feeWithin, likelyAbroad, onCard, price, rateOf } from './abroad.ts';
+import { statement } from './analyse.ts';
 import { starterCategories } from './categories.ts';
 import { entry, item } from './fixtures.ts';
 import { entryFor } from './recurring.ts';
+import { emptyBook } from './rows.ts';
 import { suggest } from './suggest.ts';
 import type { Entry, Payment } from './types.ts';
 
@@ -19,6 +21,18 @@ describe('國外交易手續費', () => {
     expect(charged(2990, 1.5, false, 45)).toEqual({ amount: 3035, fee: 45 });
     expect(charged(10, 1.5, true, 45)).toEqual({ amount: 10, fee: 10 });
     expect(price({ amount: 3034, fee: 44 })).toBe(2990);
+  });
+  it('is taken on what someone else pays too, and is all mine', () => {
+    const mine = { amount: 253, fee: 33, covered: 2000 };
+    expect(charged(220, 1.5, false, undefined, 2000)).toEqual(mine);
+    expect(charged(253, 1.5, true, undefined, 2000)).toEqual(mine);
+    expect([price(mine), onCard(mine)]).toEqual([220, 2220]);
+    const plan = item({ id: 's', name: '月費', ...mine, rule: { every: 'month', interval: 1, day: 5 } });
+    expect(entryFor({ item: plan, date: '2026-12-05' }, 1)).toMatchObject(mine);
+  });
+  it('shows on the statement as the bank does', () => {
+    const list = [entry('2026-12-05', 253, { fee: 33, covered: 2000, paymentId: 'card', reconciledOn: '2026-12-23' }), entry('2026-12-06', 100, { paymentId: 'card' })];
+    expect(statement({ ...emptyBook(), entries: list }, 'card', '2026-12', 15)).toMatchObject({ total: 2353, ticked: 2253 });
   });
   it('gives the same two parts both ways, for every sum and rate', () => {
     const wrong: unknown[] = [];

@@ -1,4 +1,4 @@
-import { price } from './abroad.ts';
+import { onCard } from './abroad.ts';
 import { addDays } from './dates.ts';
 import { fold } from './text.ts';
 import type { Day, Entry, Payment } from './types.ts';
@@ -76,10 +76,10 @@ const minute = (e: { date: Day; time?: string }) => Date.parse(`${e.date}T${e.ti
 
 /** The same payment told by another app: LINE Pay and the bank both write when LINE Pay charges the card. */
 export function samePayment(e: Entry, entries: Entry[]): Entry | undefined {
-  return entries.find((x) => x.notice && e.notice && x.kind === 'expense' && price(x) === price(e) && Math.abs(minute(x) - minute(e)) <= (x.notice.from === e.notice.from ? (x.notice.text === e.notice.text ? 1 : -1) : 10));
+  return entries.find((x) => x.notice && e.notice && x.kind === 'expense' && onCard(x) === onCard(e) && Math.abs(minute(x) - minute(e)) <= (x.notice.from === e.notice.from ? (x.notice.text === e.notice.text ? 1 : -1) : 10));
 }
 
 /** Something written down by hand that a notification may be about. */
 export function maybeSame(e: Entry, entries: Entry[]): Entry | undefined {
-  return entries.find((x) => !x.deleted && x.id !== e.id && !x.notice && x.kind === 'expense' && x.date === e.date && (x.amount === e.amount || price(x) === price(e)) && (!x.time || Math.abs(minute(x) - minute(e)) <= 60));
+  return entries.find((x) => !x.deleted && x.id !== e.id && !x.notice && x.kind === 'expense' && x.date === e.date && (x.amount === e.amount || onCard(x) === onCard(e)) && (!x.time || Math.abs(minute(x) - minute(e)) <= 60));
 }
