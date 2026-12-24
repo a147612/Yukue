@@ -68,6 +68,13 @@ describe('a shop and its branches', () => {
     expect(['小巷子 車站店', '小巷子車站店', '海星 河邊店', '海星 車站店', '沒去過 車站店', ''].map((n) => nameFor(n, list))).toEqual(['小巷子', '小巷子', '海星 河邊店', '海星', '沒去過', '']);
     expect(nameFor('全家福鞋店', list)).toBe('全家福鞋店');
   });
+  it('knows a chain by the name a card payment has for it', () => {
+    expect(['FamilyMart', 'FamilyMart 車站門市', '7-Eleven', "McDonald's", 'KFC'].map((n) => nameFor(n, list))).toEqual(['全家', '全家', '7-11', '麥當勞', '肯德基']);
+    expect(nameFor('7-Eleven', [...list, entry('2026-12-04', 40, { note: '小七' })])).toBe('小七');
+    // What one payment there was for does not become its name.
+    expect(nameFor('7-Eleven', [entry('2026-12-04', 40, { note: '御飯糰', notice: { from: '錢包', text: '', shop: '7-Eleven' } })])).toBe('7-11');
+    expect(categoryFor('FamilyMart', list, starterCategories(0))).toBe('food/store');
+  });
   it('keeps a name given by hand only while it is always the same', () => {
     const told = (note: string) => entry('2026-12-05', 65, { note, notice: { from: 'LINE', text: '', shop: '海風商行' } });
     expect(nameFor('海風商行', [told('海風咖啡')])).toBe('海風咖啡');

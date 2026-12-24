@@ -4,7 +4,7 @@ import { categoryFor, nameFor, relevant } from '../core/categories.ts';
 import { dayIn, daysBetween, monthOf } from '../core/dates.ts';
 import { cost, sum } from '../core/money.ts';
 import { byHand, placer } from '../core/owner.ts';
-import { cardNamed, cardsOf, fromWallet, joined, readNotice, samePayment } from '../core/notice.ts';
+import { cardNamed, cardsOf, fromWallet, joined, readNotice, samePayment, walletShop, withoutPlace } from '../core/notice.ts';
 import { readQuick } from '../core/quick.ts';
 import { due } from '../core/recurring.ts';
 import { suggest } from '../core/suggest.ts';
@@ -28,16 +28,16 @@ const nameOf = (d: Desk, id: string) => d.book.categories.find((c) => c.id === i
 /** 通知自動記帳: one notification, passed on by a Shortcut. */
 export async function fromNotice(d: Desk, input: { app?: string; title?: string; subtitle?: string; body?: string }, now: Clock): Promise<{ saved: boolean; text: string }> {
   const parts = [input.title, input.subtitle, input.body].map((x) => String(x ?? '').trim()).filter(Boolean);
-  const text = parts.join('\n').slice(0, 1000), from = String(input.app ?? '').trim().slice(0, 40) || '通知';
+  const text = parts.join('\n').slice(0, 1000), lines = text.split('\n'), app = String(input.app ?? '').trim().slice(0, 40), wallet = fromWallet(app, lines), from = wallet ? '錢包' : app || '通知';
   if (!text) return { saved: false, text: '通知是空的' };
-  const title = String(input.title ?? '').trim(), n = readNotice(text, now.day, fromWallet(from) && !/^\D{0,4}[\d,]+(?:\.\d+)?\s*元?$/.test(title) ? title : undefined);
+  const n = readNotice(text, now.day, wallet ? walletShop(lines) : undefined);
   if (!n) {
     // Offers and parcels are none of its business; only a message with a sum in it is kept to learn from.
     if (/\d\s*元|\$\s*\d/.test(text)) await d.keepNotice(from, text, '不像消費，或讀不出金額');
     return { saved: false, text: '這則不是消費通知，沒有記' };
   }
   // Some put the shop in the line under the title.
-  const shop = n.shop || (input.subtitle && !/\d{2,}/.test(input.subtitle) ? String(input.subtitle).trim() : ''), note = nameFor(shop, d.book.entries);
+  const shop = n.shop || (!wallet && input.subtitle && !/\d{2,}/.test(input.subtitle) ? withoutPlace(String(input.subtitle)) : ''), note = nameFor(shop, d.book.entries);
   // Cash sends no notifications: a message that names no card is about the first one.
   const named = cardNamed(`${from}\n${text}`, d.book.payments), paymentId = named ?? cardsOf(d.book.payments)[0]?.id ?? null, at = d.stamp();
   const known = (name: string) => categoryFor(name, d.book.entries, d.book.categories);

@@ -30,27 +30,47 @@ const num = (s: string) => +s.replaceAll(',', '');
 /** Offers, bills and refunds name sums too, and none of them is a purchase. */
 const NOT_SPENT = /消費滿|刷滿|滿\s*(?:NT|\$|[\d,]+\s*元)|回饋|優惠|現折|折扣|抽獎|登錄|活動|贈|帳單|應繳|繳款|繳費期限|已入帳|轉入|存入|退款|退貨|退刷|取消|沖正|失敗|未成功|拒絕|驗證碼|轉帳給[你您]|(?:儲值|加值)(?:成功|完成)|額度(?:調整|提高)/;
 
-/** 錢包 tells an Apple Pay payment with the shop as the title. */
-export const fromWallet = (app: string): boolean => /^(?:錢包|钱包|wallet|apple\s*pay)$/i.test(app.trim());
+/** Without the place behind it: 「小巷子, 臺北市信義區」 is 小巷子. */
+export const withoutPlace = (shop: string): string => shop.normalize('NFKC').replace(/\s*,(?!\s*(?:\d|(?:ltd|inc|co|llc)\b))[^,\n]+$/i, '').trim();
 
-/** Reads one message. `title` is given when it holds the shop and nothing else. */
-export function readNotice(raw: string, now: Day, title?: string): Notice | null {
-  const text = SIGNS.reduce((t, [sign, code]) => t.replace(sign, code), raw.normalize('NFKC')), named = title?.normalize('NFKC').trim() ?? '';
+const named = (lines: string[]) => lines.map((x) => x.normalize('NFKC').trim()).filter((x) => x && !/^\D{0,4}[\d,]+(?:\.\d+)?\s*元?$/.test(x));
+
+/** Whether 錢包 tells of an Apple Pay payment. The shortcut may pass on another name for the app, so the three lines of walletShop will do too. */
+export function fromWallet(app: string, lines: string[] = []): boolean {
+  const said = named(lines);
+  return /^(?:錢包|钱包|wallet|apple\s*pay|com\.apple\.passbook)$/i.test(app.trim()) || (lines.length === 3 && said.length === 2 && withoutPlace(said[1]) !== said[1]);
+}
+
+/**
+ * The shop in what 錢包 tells: the card first, then the shop with its place,
+ * then the sum. Some cards leave the card out. Empty when no line is a shop.
+ */
+export function walletShop(lines: string[]): string {
+  const [first = '', second = ''] = named(lines);
+  const card = /銀行|信用卡|金融卡|簽帳|聯名|卡$|\b(?:bank|card|visa|master\s?card|jcb|amex)\b/i.test(first);
+  return withoutPlace(second && (card || withoutPlace(second) !== second) ? second : card ? '' : first);
+}
+
+/** Reads one message. `called` is the shop where the message says it without a word before it. */
+export function readNotice(raw: string, now: Day, called?: string): Notice | null {
+  const text = SIGNS.reduce((t, [sign, code]) => t.replace(sign, code), raw.normalize('NFKC')), shopAt = called?.normalize('NFKC').trim() ?? '';
   // A shop may well be called 活動中心 or 7-11, and neither is about the payment.
   const without = (shop?: string) => (shop ? text.replace(shop, ' ') : text);
-  if (NOT_SPENT.test(without(named || LABELLED.exec(text)?.[1]))) return null;
-  const shop = named || shopIn(text), said = without(shop);
+  if (NOT_SPENT.test(without(shopAt || LABELLED.exec(text)?.[1]))) return null;
+  const shop = shopAt || shopIn(text), said = without(shop);
   const twd = new RegExp(`${NT}\\s*:?\\s*${NUM}`, 'i').exec(said) ?? new RegExp(`${NUM}\\s*元`).exec(said);
   const far = new RegExp(`(${ABROAD})\\s*\\$?\\s*${NUM}`, 'i').exec(said) ?? new RegExp(`${NUM}\\s*(${ABROAD})`, 'i').exec(said);
   // A sum on a line of its own, passed on without its sign.
-  const plain = named && !twd && !far ? new RegExp(`^\\s*${NUM}\\s*$`, 'm').exec(said) : null, home = twd ?? plain;
+  const plain = shopAt && !twd && !far ? new RegExp(`^\\s*${NUM}\\s*$`, 'm').exec(said) : null, home = twd ?? plain;
   if (!home && !far) return null;
   const out: Notice = { amount: home ? num(home[1]) : null, shop, abroad: !!far || FAR.test(said) };
   if (far) out.foreign = /^[A-Z]/i.test(far[1]) ? { currency: far[1].toUpperCase(), amount: num(far[2]) } : { currency: far[2].toUpperCase(), amount: num(far[1]) };
   if (!out.amount && !out.foreign?.amount) return null;
 
-  const day = /(?:(\d{4})[/.年-])?(\d{1,2})[/.月-](\d{1,2})(?!\d)/.exec(said), clock = /(?<!\d)([01]?\d|2[0-3]):([0-5]\d)/.exec(said);
-  if (day && +day[2] <= 12 && +day[3] <= 31) {
+  // 112.00 元 is no day in December.
+  const when = [home, far].reduce((t, m) => (m ? t.replace(m[0], ' ') : t), said);
+  const day = /(?:(\d{4})[/.年-])?(\d{1,2})[/.月-](\d{1,2})(?!\d)/.exec(when), clock = /(?<!\d)([01]?\d|2[0-3]):([0-5]\d)/.exec(when);
+  if (day && +day[2] >= 1 && +day[2] <= 12 && +day[3] >= 1 && +day[3] <= 31) {
     const md = `${day[2].padStart(2, '0')}-${day[3].padStart(2, '0')}`;
     const d = `${day[1] ?? now.slice(0, 4)}-${md}`;
     // A message in early January about late December.

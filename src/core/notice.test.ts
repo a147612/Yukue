@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { entry } from './fixtures.ts';
-import { cardNamed, cardsOf, maybeSame, readNotice, samePayment } from './notice.ts';
+import { cardNamed, cardsOf, fromWallet, maybeSame, readNotice, samePayment, walletShop } from './notice.ts';
 import { chineseNumber, readQuick } from './quick.ts';
 import type { Payment } from './types.ts';
 
@@ -32,6 +32,28 @@ describe('payment notifications', () => {
     ['駅前カフェ\n¥1,200', '駅前カフェ', { amount: null, foreign: { currency: 'JPY', amount: 1200 }, abroad: true }],
     ['Star Shop\nUS$10.99', 'Star Shop', { amount: null, foreign: { currency: 'USD', amount: 10.99 } }],
   ])('reads what 錢包 tells: %s', (text, title, want) => expect(readNotice(text, NOW, title)).toMatchObject(want));
+  it.each([
+    [['月光銀行 MOON BANK', 'Star Shop, 臺北市信義區', '$112.00'], 'Star Shop'],
+    [['月光銀行 MOON BANK', '小巷子,臺北市信義區', 'NT$112.00'], '小巷子'],
+    [['月光銀行 MOON BANK', '', '$112.00'], ''],
+    [['月光御璽卡', 'Star Shop', '$112.00'], 'Star Shop'],
+    // The name of a card says it is one only by what stands under it.
+    [['Moonlight', 'Star Shop, 臺北市信義區', '$112.00'], 'Star Shop'],
+    [['小巷子', '臺北市信義區', '$112.00'], '小巷子'],
+    [['Star Shop Co., Ltd.', '$112.00'], 'Star Shop Co., Ltd.'],
+  ])('finds the shop among the lines of 錢包: %j', (lines, shop) => {
+    expect(walletShop(lines)).toBe(shop);
+    const n = readNotice(lines.join('\n'), NOW, walletShop(lines));
+    expect(n).toMatchObject({ amount: 112, shop });
+    // 12.00 is no day.
+    expect(n).not.toHaveProperty('date');
+  });
+  it('knows 錢包 by its name, or by its three lines', () => {
+    expect([fromWallet('錢包'), fromWallet('Wallet'), fromWallet('星海 Wallet')]).toEqual([true, true, false]);
+    expect(fromWallet('星海', ['月光銀行', '50號茶店, 臺北市信義區', '$60.00'])).toBe(true);
+    expect(fromWallet('LINE', ['LINE Pay', '付款給 好喝茶飲', 'NT$ 60'])).toBe(false);
+    expect(fromWallet('星海', ['消費通知', '消費 1,280 元', '$1,280'])).toBe(false);
+  });
   it('takes no date from the name of a shop', () => {
     expect(readNotice('付款 NT$ 90\n商店名稱: 7-11 車站門市', '2026-07-20')).not.toHaveProperty('date');
   });

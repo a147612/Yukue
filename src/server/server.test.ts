@@ -341,13 +341,22 @@ describe('the phone', () => {
       expect(last()).toMatchObject({ note: '海星便當', categoryId: 'food/meal', date: '2026-12-24' });
     });
   });
+  it.each([[0, 1], [1, 0]])('makes one record of an Apple Pay payment told by the bank and by 錢包, in any order', async (...order) => {
+    const told = [{ app: '星海 Wallet', title: '星海銀行', body: '信用卡消費112元通知' }, { app: '錢包', title: '星海銀行 STAR BANK', subtitle: '7-Eleven, 臺北市信義區', body: '$112.00' }];
+    for (const i of order) await notice(told[i]);
+    // Once more, with the bank's name for the app, as a shortcut may have it.
+    await notice({ ...told[1], app: '星海 Wallet' });
+    await notice({ app: 'LINE', title: '星海銀行', body: '您有一則新的消費通知' });
+    expect(entries()).toHaveLength(5);
+    expect(last()).toMatchObject({ amount: 112, note: '7-11', categoryId: 'food/store', paymentId: 'card', date: '2026-12-23', time: '12:30', check: true, notice: { shop: '7-Eleven' } });
+  });
   it('reads an Apple Pay payment told by 錢包, with the shop as its title', async () => {
     await notice({ app: '星海 Wallet', title: '星海銀行', body: '信用卡消費320元通知' });
     await notice({ app: '錢包', title: '小巷子', body: 'NT$320.00' });
     expect(entries()).toHaveLength(5);
     expect(last()).toMatchObject({ amount: 320, note: '小巷子', categoryId: 'food' });
     await notice({ app: 'Wallet', title: '7-ELEVEN', body: 'NT$45' });
-    expect(last()).toMatchObject({ amount: 45, note: '7-ELEVEN', date: '2026-12-23' });
+    expect(last()).toMatchObject({ amount: 45, note: '7-11', date: '2026-12-23' });
   });
   it('keeps what it could not read, and ignores the rest', async () => {
     expect(await notice({ app: '星海 Wallet', body: '刷卡消費滿NT$3,000送100元' })).toMatchObject({ saved: false });

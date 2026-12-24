@@ -28,17 +28,18 @@ export function Home() {
   const s = useMemo(() => summarize(book, now), [book, now]);
   const left = daysBetween(now, dayIn(monthOf(now), 31)) + 1;
   const planned = s.plan > 0;
-  const hero = <><Hero s={s} now={now} left={left} /><Today book={book} now={now} /><Trip s={s} book={book} now={now} /></>;
+  // What waits for an answer comes before what was spent, since an answer may add to it.
+  const top = <><Hero s={s} now={now} left={left} /><Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} /><Today book={book} now={now} /><Trip s={s} book={book} now={now} /></>;
   if (desk) {
     return (
       <div className="cols-3">
-        <div className="col">{hero}<Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} />{planned && <Split s={s} />}<Owing book={book} /><Soon book={book} now={now} /></div>
+        <div className="col">{top}{planned && <Split s={s} />}<Owing book={book} /><Soon book={book} now={now} /></div>
         <Calendar book={book} now={now} perDay={s.daily / daysInMonth(s.month)} />
         <Panel title="記一筆" className="form-panel"><EntryForm /></Panel>
       </div>
     );
   }
-  return <div className="col">{hero}<Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} /><Calendar book={book} now={now} perDay={s.daily / daysInMonth(s.month)} /><Owing book={book} /><Soon book={book} now={now} /></div>;
+  return <div className="col">{top}<Calendar book={book} now={now} perDay={s.daily / daysInMonth(s.month)} /><Owing book={book} /><Soon book={book} now={now} /></div>;
 }
 
 /** 今天花了: all that was spent today, with bills and trips, since the sum is that of the list. What each took is told once there is more than one of them: 今天還能花 goes by 日常 alone. */

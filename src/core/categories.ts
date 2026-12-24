@@ -199,22 +199,30 @@ export function withoutBranch(name: string): string {
   return s;
 }
 
-/** The last record of the same shop at another branch, or with the branch left out. */
+/** What chains are called here, and what a card payment may call them. The first is what to write where none was written before. */
+const CHAINS = new Map([
+  '7-11 711 7-eleven 7eleven 統一超商 小七 セブン-イレブン セブンイレブン', '全家 familymart 全家familymart 全家便利商店 ファミリーマート', '萊爾富 hi-life hilife 萊爾富便利商店', 'OK超商 okmart ok-mart ok便利商店',
+  '全聯 pxmart px-mart 全聯福利中心', '家樂福 carrefour', '好市多 costco costcowholesale', '麥當勞 mcdonald\'s mcdonald’s mcdonalds', '肯德基 kfc', '摩斯 mosburger 摩斯漢堡', '漢堡王 burgerking', '星巴克 starbucks starbuckscoffee',
+  '路易莎 louisa louisacoffee 路易莎咖啡', '屈臣氏 watsons watson\'s', '康是美 cosmed', '寶雅 poya', '大創 daiso', '無印良品 muji', '宜得利 nitori', '高鐵 thsr 台灣高鐵 台灣高速鐵路',
+].flatMap((line) => line.split(' ').map((name, _, [first]) => [fold(name), first] as const)));
+const chain = (folded: string): string => { const c = CHAINS.get(folded); return c ? fold(c) : folded; };
+
+/** The last record of the same shop at another branch, with the branch left out, or by another name of the chain. */
 export function otherBranch(shop: string, entries: Entry[]): Entry | undefined {
-  const all = fold(shop), base = fold(withoutBranch(shop));
+  const all = fold(shop), base = chain(fold(withoutBranch(shop)));
   let last: Entry | undefined;
   if (!all) return last;
   for (const e of entries) {
     if (e.deleted || e.kind !== 'expense' || !e.note.trim()) continue;
     const name = fold(withoutBranch(e.note)), rest = name.length > 1 && all.startsWith(name) ? all.slice(name.length) : '';
-    if ((name === base || (TIGHT.test(rest) && !guess(rest))) && (!last || later(e, last) > 0)) last = e;
+    if ((chain(name) === base || (TIGHT.test(rest) && !guess(rest))) && (!last || later(e, last) > 0)) last = e;
   }
   return last;
 }
 
 /**
  * What to call a shop that a message named: as it was called before, or else
- * by its name without the branch. One that was given another name by hand keeps
+ * by its name without the branch, or what the chain is called here. One that was given another name by hand keeps
  * it, as long as that was the same each time: it may have been what was bought.
  */
 export function nameFor(shop: string, entries: Entry[]): string {
@@ -222,9 +230,11 @@ export function nameFor(shop: string, entries: Entry[]): string {
   if (!want) return '';
   const exact = live.findLast((e) => fold(e.note) === want);
   if (exact) return exact.note.trim();
-  const told = live.filter((e) => e.notice?.shop && fold(e.notice.shop) === want);
+  // A chain sells all sorts, so what one payment there was called is not its name.
+  const bareName = fold(withoutBranch(shop)), told = CHAINS.has(bareName) ? [] : live.filter((e) => e.notice?.shop && fold(e.notice.shop) === want);
   if (told.length && told.every((e) => fold(e.note) === fold(told[0].note))) return told.at(-1)!.note.trim();
-  return withoutBranch(otherBranch(shop, live)?.note ?? shop);
+  const before = otherBranch(shop, live);
+  return before ? withoutBranch(before.note) : CHAINS.get(bareName) ?? withoutBranch(shop);
 }
 
 /**
