@@ -137,6 +137,7 @@ i { font-style: normal; }
 .fund tbody tr { border-top: 1px solid var(--line); }
 .fund td:last-child { font-weight: 500; }
 .fund .minus { color: var(--over); }
+.part { display: flex; justify-content: space-between; margin: 8px 0 2px; padding: 7px 12px; border-radius: calc(var(--round) * 12px); background: var(--field); font-size: 14px; font-weight: 500; }
 .sheet-part { display: flex; align-items: baseline; justify-content: space-between; margin: 14px 0 2px; font-size: 16px; font-weight: 500; }
 
 /* ---- panels and rows ---- */

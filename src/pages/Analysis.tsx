@@ -42,7 +42,7 @@ export function Analysis() {
       {year && whole12.length > 0 && <div className="hero-side"><span><small>平均一個月{current && '（不含這個月）'}</small><Roll value={sum(whole12.map((x) => x.total)) / whole12.length} /></span></div>}
     </div>
   );
-  const kinds = year ? <Piles months={months} here={here} onPick={(x) => { setM(x); setBy('month'); }} /> : <Heap x={months[0]} />;
+  const kinds = year ? <Piles months={months} here={here} onPick={(x) => { setM(x); setBy('month'); }} /> : <Heap x={months[0]} name={current ? '這個月' : at.name} />;
   const where = <Where key={p} book={book} at={at} />;
   const fixed = year ? <FixedYear book={book} at={at} /> : <Fixed book={book} m={m} />;
   const rest = <><Often book={book} at={at} /><Paid book={book} at={at} /></>;
@@ -62,11 +62,11 @@ const circles = (x: MonthSpent, unit: number) => KINDS.flatMap(([k]) => Array.fr
 const kindsIn = (x: Omit<MonthSpent, 'month'>) => KINDS.filter(([k]) => x[k] > 0 || k !== 'travel');
 const Key = ({ x }: { x: Omit<MonthSpent, 'month'> }) => <div className="pile-key">{kindsIn(x).map(([k, name]) => <span key={k}><i className={`o-${k}`} />{name} <b>{whole(x[k])}</b></span>)}</div>;
 
-/** One month: how much of it was daily, fixed or travel. */
-function Heap({ x }: { x: MonthSpent }) {
+/** One month as it was paid: how much of it was daily, fixed or travel. What is fixed in a usual month is another sum: see Fixed. */
+function Heap({ x, name }: { x: MonthSpent; name: string }) {
   const unit = unitFor(Math.max(1, x.total), 60);
   return (
-    <Panel title={kindsIn(x).map(([, name]) => name).join('、')} note={`一格 ${yuan(unit)} 元`}>
+    <Panel title={`${name}實付`} note={`一格 ${yuan(unit)} 元`}>
       <div key={x.month} className="heap" aria-hidden="true">{circles(x, unit).map((k, i) => <i key={i} className={`o-${k}`} style={{ '--i': i } as CSSProperties} />)}</div>
       <Key x={x} />
     </Panel>
@@ -195,18 +195,30 @@ function Versus({ book, at: { p, now } }: { book: Book; at: View }) {
   );
 }
 
-/** 每個月固定: what comes back by itself, with yearly bills as a twelfth. */
+/**
+ * 平常每月固定: what comes back by itself, at the amounts that were set. Bills
+ * paid once in several months count for their share of each, and are listed
+ * apart, since no month pays that sum.
+ */
 function Fixed({ book, m }: { book: Book; m: Month }) {
   const cats = new Map<string, Category>(book.categories.map((c) => [c.id, c]));
   const items = book.recurring.filter((r) => !r.deleted && r.kind === 'expense' && r.bucket === 'fixed' && isOn(r, m))
-    .map((r) => { const n = monthsCovered(r); return { key: r.id, cat: r.categoryId, name: r.name, note: n > 1 ? `${ruleText(r.rule)} ${yuan(r.amount)}` : ruleText(r.rule), each: n > 1 ? r.amount / n : r.rule.every === 'week' ? r.amount * inMonth(r, m).length : r.amount }; });
-  const inst = book.instalments.filter((i) => !i.deleted && dueIn(i, m) > 0).map((i) => ({ key: i.id, cat: i.categoryId, name: i.name, note: `分期，第 ${numberIn(i, m)} 期，共 ${i.count} 期`, each: dueIn(i, m) }));
-  const list = [...items, ...inst].sort((a, b) => b.each - a.each);
+    .map((r) => { const n = monthsCovered(r); return { key: r.id, cat: r.categoryId, name: r.name, months: n, note: n > 1 ? `${ruleText(r.rule)} ${yuan(r.amount)}` : ruleText(r.rule), each: n > 1 ? r.amount / n : r.rule.every === 'week' ? r.amount * inMonth(r, m).length : r.amount }; });
+  const inst = book.instalments.filter((i) => !i.deleted && dueIn(i, m) > 0).map((i) => ({ key: i.id, cat: i.categoryId, name: i.name, months: 1, note: `分期，第 ${numberIn(i, m)} 期，共 ${i.count} 期`, each: dueIn(i, m) }));
+  const list = [...items, ...inst].sort((a, b) => b.each - a.each), total = (xs: typeof list) => whole(sum(xs.map((x) => x.each)));
+  const shared = list.filter((x) => x.months > 1), monthly = list.filter((x) => x.months === 1);
+  const parts = [{ name: '每月付', list: monthly }, { name: shared.every((x) => x.months === 12) ? '年繳攤提' : '年繳和隔月繳攤提', list: shared }].filter((x) => x.list.length);
   const found = useMemo(() => (book.entries.length ? notYet(book).length : 0), [book]);
   return (
-    <Panel title="每個月固定" note={list.length ? `${whole(sum(list.map((x) => x.each)))} 元` : ''}>
-      {list.map((x) => (
-        <div key={x.key} className="row"><Chip cat={cats.get(x.cat)} /><span className="row-main"><span>{x.name}</span><span className="sub">{x.note}</span></span><span className="row-value">{whole(x.each)}</span></div>
+    <Panel title="平常每月固定" note={list.length ? `${total(list)} 元` : ''}>
+      {list.length > 0 && <p className="sub explain">照固定收支設定的金額算，和上面實付的會有出入</p>}
+      {parts.map((p) => (
+        <section key={p.name} aria-label={p.name}>
+          {shared.length > 0 && <h3 className="part"><span>{p.name}</span><span>{total(p.list)}</span></h3>}
+          {p.list.map((x) => (
+            <div key={x.key} className="row"><Chip cat={cats.get(x.cat)} /><span className="row-main"><span>{x.name}</span><span className="sub">{x.note}</span></span><span className="row-value">{whole(x.each)}</span></div>
+          ))}
+        </section>
       ))}
       <LinkRow href="/settings/recurring" name={found ? `紀錄裡還有 ${found} 項看起來是固定的` : list.length ? '改固定收支' : '加上房租、電信、訂閱，就能看到每個月固定要花多少'} />
     </Panel>
