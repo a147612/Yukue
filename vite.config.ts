@@ -26,6 +26,33 @@ const homePages = (): Plugin => ({
   },
 });
 
+/** The same app with either set of icons: it is told by its start_url, so Chrome sees the dark one as a change of icon, not as another app. */
+const manifest = (icon: 'icon' | 'dark') => ({
+  name: 'ゆくえ',
+  short_name: 'ゆくえ',
+  description: '看見每一筆錢的去向。個人記帳本。',
+  lang: 'zh-Hant',
+  start_url: './',
+  scope: './',
+  display: 'standalone' as const,
+  background_color: '#ECEFF0',
+  theme_color: '#ECEFF0',
+  icons: [
+    { src: `icons/${icon}-192.png`, sizes: '192x192', type: 'image/png' },
+    { src: `icons/${icon}-512.png`, sizes: '512x512', type: 'image/png' },
+    { src: `icons/${icon}-maskable-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' as const },
+  ],
+  shortcuts: [{ name: '記一筆', url: './#/add' }],
+});
+/** manifest-dark.webmanifest, for a computer where the dark icon was chosen. The script after the link in index.html picks between the two. */
+const darkManifest = (): Plugin => ({
+  name: 'yukue-dark-manifest',
+  apply: 'build',
+  enforce: 'post',
+  generateBundle() { this.emitFile({ type: 'asset', fileName: 'manifest-dark.webmanifest', source: JSON.stringify(manifest('dark')) }); },
+  transformIndexHtml: { order: 'post', handler: (html) => html.replace(/<link rel="manifest"[^>]*>/, (link) => `${link}\n    <script>try { if (localStorage.getItem('yukue.icon') === 'dark') document.querySelector('link[rel=manifest]').href = './manifest-dark.webmanifest'; } catch {}</script>`) },
+});
+
 // Relative base: the same build works at https://<user>.github.io/<repo>/.
 // Pages use the URL hash.
 export default defineConfig({
@@ -40,24 +67,9 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: false,
       includeAssets: ['favicon.svg', 'icons/home-calendar.png', 'icons/home-calendar-dark.png'],
-      manifest: {
-        name: 'ゆくえ',
-        short_name: 'ゆくえ',
-        description: '看見每一筆錢的去向。個人記帳本。',
-        lang: 'zh-Hant',
-        start_url: './',
-        scope: './',
-        display: 'standalone',
-        background_color: '#ECEFF0',
-        theme_color: '#ECEFF0',
-        icons: [
-          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-        ],
-        shortcuts: [{ name: '記一筆', url: './#/add' }],
-      },
+      manifest: manifest('icon'),
       workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'], navigateFallback: 'index.html' },
     }),
+    darkManifest(),
   ],
 });
