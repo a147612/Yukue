@@ -55,7 +55,9 @@ function payment(d: Desk, v: unknown): string | null {
   return p.id;
 }
 /** What `foreign_fee` asks for, on an entry or a recurring item. `amount` is the new one if one was given. */
-function withFee<T extends { kind: Entry['kind']; amount: number; fee?: number; paymentId: string | null }>(d: Desk, x: T, asked: unknown, amount?: number): T {
+function withFee<T extends { kind: Entry['kind']; amount: number; fee?: number; paymentId: string | null }>(d: Desk, x: T, given: unknown, amount?: number): T {
+  // A client that read the list of tools before this field was in it sends everything as text.
+  const asked = given === 'true' ? true : given === 'false' || given === 'null' || given === '' ? null : given;
   const { fee: old, ...rest } = x, way = d.book.payments.find((p) => p.id === x.paymentId), rate = rateOf(way);
   if (asked === null || asked === false || (asked === undefined && (old === undefined || x.kind !== 'expense' || way?.type !== 'card'))) return { ...rest, amount: amount ?? price(x) } as T;
   if (x.kind !== 'expense' || way?.type !== 'card') throw new Wrong('foreign_fee is for an expense paid by credit card');

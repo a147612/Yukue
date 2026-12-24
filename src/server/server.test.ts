@@ -75,6 +75,11 @@ describe('MCP', () => {
     expect(now()).toEqual([1013, 14]);
     await change({ foreign_fee: null });
     expect(now()).toEqual([999, undefined]);
+    // From a client with an old list of tools.
+    await change({ foreign_fee: 'true' });
+    expect(now()).toEqual([1013, 14]);
+    await change({ foreign_fee: 'null' });
+    expect(now()).toEqual([999, undefined]);
   });
   it('goes by the rate of the card, also for a recurring item', async () => {
     await tool('save_payment', { payment: '星海卡', foreign_fee_rate: 2 });
