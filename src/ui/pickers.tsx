@@ -1,5 +1,6 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import type { Category, Payment } from '../core/types.ts';
+import { calm } from './hooks.ts';
 import { CategoryIcon, hue } from './Icons.tsx';
 import { Seg } from './parts.tsx';
 
@@ -21,6 +22,14 @@ export function categoryName(cats: Category[], id: string): string {
 export function CategoryPicker({ cats, kind, value, onChange }: { cats: Category[]; kind: Category['kind']; value: string | null; onChange: (id: string) => void }) {
   const picked = cats.find((c) => c.id === value), big = picked?.parentId ?? picked?.id;
   const small = big ? smalls(cats, big) : [];
+  const row = useRef<HTMLDivElement>(null);
+  // One picked from the name may lie outside the row: bring it to the middle.
+  useEffect(() => {
+    const el = row.current, on = el?.querySelector('[aria-pressed=true]');
+    if (!el || !on) return;
+    const a = el.getBoundingClientRect(), b = on.getBoundingClientRect();
+    if (b.left < a.left + 18 || b.right > a.right - 18) el.scrollBy({ left: (b.left + b.right - a.left - a.right) / 2, behavior: calm() ? 'auto' : 'smooth' });
+  }, [value]);
   return (
     <>
       <div role="group" aria-label="分類" className="cat-grid">
@@ -31,7 +40,7 @@ export function CategoryPicker({ cats, kind, value, onChange }: { cats: Category
         ))}
       </div>
       {small.length > 0 && (
-        <div key={big} role="group" aria-label="小分類" className="scroll-row small-cats">
+        <div key={big} ref={row} role="group" aria-label="小分類" className="scroll-row small-cats">
           {small.map((c) => <button key={c.id} type="button" className="pill" aria-pressed={c.id === value} onClick={() => onChange(c.id === value ? big! : c.id)}><Tinted cat={c} size={16} />{c.name}</button>)}
         </div>
       )}
