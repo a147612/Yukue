@@ -143,9 +143,10 @@ function PhoneSteps({ token, known }: { token?: string; known: boolean }) {
           <ol className="steps">
             <li>在「捷徑」新增一個，按「編輯」，從「自動化」加入「通知」，App 選你的銀行。</li>
             <li>加入「取得 URL 內容」，貼上網址，再展開填這些：<Fields of={[['方法', 'POST'], ['要求內文', 'JSON'], ['app', '銀行 App 的名字'], ['title', '通知的標題'], ['subtitle', '通知的副標題'], ['body', '通知的內容']]} /></li>
-            <li>LINE Pay 再做一個，App 選 LINE，只在有「LINE Pay」的時候執行。</li>
+            <li>LINE Pay 再做一個，App 選 LINE，條件只放一個：標題包含「錢包」。</li>
+            <li>Apple Pay 感應後「錢包」會跳店名的話，在銀行那個捷徑的 App 旁邊按 ＋，加上「錢包」。</li>
           </ol>
-          <p className="hint">優惠、帳單、退款不會記，重複的只記一次。</p>
+          <p className="hint">同一筆的幾則通知會合成一筆。刷實體卡沒有店名，在首頁補。</p>
         </div>
       )}
       {item('widget', '桌面小工具', '看還能花多少，點一下就記')}

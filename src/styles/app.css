@@ -200,6 +200,10 @@ i { font-style: normal; }
 .pending { display: flex; flex-direction: column; gap: 8px; }
 .ask { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: calc(var(--round) * 30px); background: var(--panel); box-shadow: var(--panel-edge); animation: rise .5s var(--out) backwards; transition: opacity .3s .16s, transform .4s .1s var(--spring); }
 .ask-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+.ask:has(.ask-where) { flex-wrap: wrap; }
+.ask-where { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 4px 4px 6px 0; }
+.ask-where .field { height: 44px; border-radius: calc(var(--round) * 22px); }
+.ask-where .scroll-row { margin: 0 -12px; padding: 1px 12px; }
 .ask-yes { opacity: 0; transform: translateY(26px) scale(.96); }
 .ask-no { opacity: 0; transform: translateX(-60px); }
 .ask-rest { display: flex; align-items: center; gap: 8px; padding: 0 8px; }

@@ -170,7 +170,6 @@ export function guess(note: string, within?: readonly string[]): string | null {
  */
 export function learned(entries: Entry[]): Map<string, string> {
   const last = new Map<string, Entry>();
-  const later = (a: Entry, b: Entry) => a.updatedAt - b.updatedAt || (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? ''));
   for (const e of entries) {
     const name = fold(e.note);
     if (e.deleted || !name) continue;
@@ -178,6 +177,51 @@ export function learned(entries: Entry[]): Map<string, string> {
     if (!before || later(e, before) > 0) last.set(key, e);
   }
   return new Map([...last].map(([k, e]) => [k, e.categoryId]));
+}
+
+const later = (a: Entry, b: Entry) => a.updatedAt - b.updatedAt || (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? ''));
+
+const BRANCH = /^(.{2,}?)[\s\-_~(【[]+([^\s()【】[\]]{1,8}(?:店|門市|館|櫃|分公司))[)】\]]?$/u;
+/** The same with nothing in between. Only for a name known already, since where it ends can't be told. */
+const TIGHT = /^(?:\p{Script=Han}{2}店|\p{Script=Han}{1,6}(?:門市|分店))$/u;
+const bare = new Map<string, string>();
+
+/** 「小巷子 車站店」 is 「小巷子」. What comes last may also say what a shop sells, as in 「阿明 牛肉麵店」, and then it stays. */
+export function withoutBranch(name: string): string {
+  let s = bare.get(name);
+  if (s === undefined) {
+    const m = BRANCH.exec(name.normalize('NFKC').trim());
+    bare.set(name, s = m && !guess(m[2]) ? m[1].trim() : name.trim());
+  }
+  return s;
+}
+
+/** The last record of the same shop at another branch, or with the branch left out. */
+export function otherBranch(shop: string, entries: Entry[]): Entry | undefined {
+  const all = fold(shop), base = fold(withoutBranch(shop));
+  let last: Entry | undefined;
+  if (!all) return last;
+  for (const e of entries) {
+    if (e.deleted || e.kind !== 'expense' || !e.note.trim()) continue;
+    const name = fold(withoutBranch(e.note)), rest = name.length > 1 && all.startsWith(name) ? all.slice(name.length) : '';
+    if ((name === base || (TIGHT.test(rest) && !guess(rest))) && (!last || later(e, last) > 0)) last = e;
+  }
+  return last;
+}
+
+/**
+ * What to call a shop that a message named: as it was called before, or else
+ * by its name without the branch. One that was given another name by hand keeps
+ * it, as long as that was the same each time: it may have been what was bought.
+ */
+export function nameFor(shop: string, entries: Entry[]): string {
+  const want = fold(shop), live = entries.filter((e) => !e.deleted && e.kind === 'expense' && e.note.trim()).sort(later);
+  if (!want) return '';
+  const exact = live.findLast((e) => fold(e.note) === want);
+  if (exact) return exact.note.trim();
+  const told = live.filter((e) => e.notice?.shop && fold(e.notice.shop) === want);
+  if (told.length && told.every((e) => fold(e.note) === fold(told[0].note))) return told.at(-1)!.note.trim();
+  return withoutBranch(otherBranch(shop, live)?.note ?? shop);
 }
 
 /**
@@ -189,10 +233,10 @@ export function relevant(entries: Entry[], cats: Category[], onTrip: boolean): E
   return entries.filter((e) => ((e.bucket ?? buckets.get(e.categoryId)) === 'travel') === onTrip);
 }
 
-/** 輸入名稱時帶出大小分類: what it was given last time, or else a guess. Null when there is nothing to go by. */
+/** 輸入名稱時帶出大小分類: what it was given last time, at any branch, or else a guess. Null when there is nothing to go by. */
 export function categoryFor(note: string, entries: Entry[], cats: Category[], onTrip = false): string | null {
   const usable = new Set(cats.filter((c) => !c.deleted).map((c) => c.id));
-  const known = learned(relevant(entries, cats, onTrip)).get(`expense ${fold(note)}`);
+  const past = relevant(entries, cats, onTrip), known = learned(past).get(`expense ${fold(note)}`) ?? otherBranch(note, past)?.categoryId;
   const id = known && usable.has(known) ? known : onTrip ? guess(note, ['trip']) ?? 'trip' : guess(note);
   if (!id) return null;
   return usable.has(id) ? id : usable.has(id.split('/')[0]) ? id.split('/')[0] : null;

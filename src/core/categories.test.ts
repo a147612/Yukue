@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { shares } from './analyse.ts';
 import { categoryUse, summarize } from './budget.ts';
-import { bigOf, bucketsOf, categoryFor, guess, mixedNames, relevant, starterCategories } from './categories.ts';
+import { bigOf, bucketsOf, categoryFor, guess, mixedNames, nameFor, relevant, starterCategories, withoutBranch } from './categories.ts';
 import { entry, sampleBook } from './fixtures.ts';
 import { suggest } from './suggest.ts';
 
@@ -50,6 +50,29 @@ describe('guessing on a trip', () => {
     ['抹茶冰', 'trip/eat'], ['Sunny Inn', 'trip/stay'], ['京都 APA', 'trip/stay'], ['溫泉旅館', 'trip/stay'], ['dinner', null], ['機場特快', 'trip/ride'], ['地方電車', 'trip/ride'],
     ['沖繩 7-11', 'trip/eat'], ['會場物販', 'trip/shop'], ['日本網路', 'trip/net'], ['韓國 SIM 卡', 'trip/net'],
   ])('%s', (name, id) => expect(guess(name, ['trip'])).toBe(id));
+});
+
+describe('a shop and its branches', () => {
+  it.each([
+    ['小巷子 車站店', '小巷子'], ['小巷子-車站門市', '小巷子'], ['小巷子（車站店）', '小巷子'], ['7-11 車站門市', '7-11'], ['Star Shop 車站店', 'Star Shop'],
+    ['小巷子', '小巷子'], ['阿明 牛肉麵店', '阿明 牛肉麵店'], ['拉麵 加蛋', '拉麵 加蛋'], ['小巷子車站店', '小巷子車站店'],
+  ])('%s', (name, want) => expect(withoutBranch(name)).toBe(want));
+
+  const list = [entry('2026-12-01', 150, { note: '小巷子', categoryId: 'food/dine' }), entry('2026-12-02', 90, { note: '海星 河邊店', categoryId: 'food/meal' }), entry('2026-12-03', 40, { note: '全家', categoryId: 'food/store' })];
+  it('sorts a branch like the shop, and one branch like another', () => {
+    for (const name of ['小巷子 車站店', '小巷子車站店', '小巷子(車站門市)']) expect(categoryFor(name, list, cats)).toBe('food/dine');
+    for (const name of ['海星', '海星 車站店']) expect(categoryFor(name, list, cats)).toBe('food/meal');
+    expect(categoryFor('小巷子隔壁', list, cats)).toBeNull();
+  });
+  it('calls it what it was called before', () => {
+    expect(['小巷子 車站店', '小巷子車站店', '海星 河邊店', '海星 車站店', '沒去過 車站店', ''].map((n) => nameFor(n, list))).toEqual(['小巷子', '小巷子', '海星 河邊店', '海星', '沒去過', '']);
+    expect(nameFor('全家福鞋店', list)).toBe('全家福鞋店');
+  });
+  it('keeps a name given by hand only while it is always the same', () => {
+    const told = (note: string) => entry('2026-12-05', 65, { note, notice: { from: 'LINE', text: '', shop: '海風商行' } });
+    expect(nameFor('海風商行', [told('海風咖啡')])).toBe('海風咖啡');
+    expect(nameFor('海風商行', [told('海風咖啡'), told('御飯糰')])).toBe('海風商行');
+  });
 });
 
 describe('names recorded before', () => {

@@ -91,7 +91,7 @@ const payName = (d: Desk, id: string | null) => (id && d.book.payments.find((p) 
 
 function line(d: Desk, e: Entry): string {
   const more = [
-    e.foreign && `${e.foreign.currency} ${money(e.foreign.amount)}`, e.fee !== undefined && `含國外手續費 ${money(e.fee)}`, e.covered && `公司補助 ${money(e.covered)} 不在金額裡`, e.fronted?.length && `幫別人墊 ${frontedText(e)}，不在金額裡`, e.check && '通知記的，還沒確認', e.recurringId && '固定收支',
+    e.foreign && `${e.foreign.currency} ${money(e.foreign.amount)}`, e.fee !== undefined && `含國外手續費 ${money(e.fee)}`, e.covered && `公司補助 ${money(e.covered)} 不在金額裡`, e.fronted?.length && `幫別人墊 ${frontedText(e)}，不在金額裡`, e.notice && `${e.notice.from} 的通知${e.notice.shop ? `，店名是「${e.notice.shop}」` : '，沒有店名'}`, e.check && '還沒確認', e.recurringId && '固定收支',
   ].filter(Boolean);
   return `${e.date}${e.time ? ` ${e.time}` : ''} ${e.kind === 'income' ? '+' : ''}${money(e.amount)} ${e.note || '（沒有名字）'} [${path(d, e.categoryId)}, ${payName(d, e.paymentId)}${more.length ? `, ${more.join(', ')}` : ''}] id ${e.id}`;
 }

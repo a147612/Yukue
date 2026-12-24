@@ -1,10 +1,10 @@
-import { charged, likelyAbroad, price, rateOf } from '../core/abroad.ts';
+import { charged, likelyAbroad, rateOf } from '../core/abroad.ts';
 import { isOver, summarize } from '../core/budget.ts';
-import { categoryFor, relevant } from '../core/categories.ts';
+import { categoryFor, nameFor, relevant } from '../core/categories.ts';
 import { dayIn, daysBetween, monthOf } from '../core/dates.ts';
-import { cost, frontedIn, sum } from '../core/money.ts';
+import { cost, sum } from '../core/money.ts';
 import { byHand, placer } from '../core/owner.ts';
-import { cardNamed, cardsOf, readNotice, samePayment } from '../core/notice.ts';
+import { cardNamed, cardsOf, fromWallet, joined, readNotice, samePayment } from '../core/notice.ts';
 import { readQuick } from '../core/quick.ts';
 import { due } from '../core/recurring.ts';
 import { suggest } from '../core/suggest.ts';
@@ -30,34 +30,41 @@ export async function fromNotice(d: Desk, input: { app?: string; title?: string;
   const parts = [input.title, input.subtitle, input.body].map((x) => String(x ?? '').trim()).filter(Boolean);
   const text = parts.join('\n').slice(0, 1000), from = String(input.app ?? '').trim().slice(0, 40) || '通知';
   if (!text) return { saved: false, text: '通知是空的' };
-  const n = readNotice(text, now.day);
+  const title = String(input.title ?? '').trim(), n = readNotice(text, now.day, fromWallet(from) && !/^\D{0,4}[\d,]+(?:\.\d+)?\s*元?$/.test(title) ? title : undefined);
   if (!n) {
     // Offers and parcels are none of its business; only a message with a sum in it is kept to learn from.
     if (/\d\s*元|\$\s*\d/.test(text)) await d.keepNotice(from, text, '不像消費，或讀不出金額');
     return { saved: false, text: '這則不是消費通知，沒有記' };
   }
-  // Apple Pay puts the shop in the line under the title.
-  const shop = n.shop || (input.subtitle && !/\d{2,}/.test(input.subtitle) ? String(input.subtitle).trim() : '');
+  // Some put the shop in the line under the title.
+  const shop = n.shop || (input.subtitle && !/\d{2,}/.test(input.subtitle) ? String(input.subtitle).trim() : ''), note = nameFor(shop, d.book.entries);
   // Cash sends no notifications: a message that names no card is about the first one.
   const named = cardNamed(`${from}\n${text}`, d.book.payments), paymentId = named ?? cardsOf(d.book.payments)[0]?.id ?? null, at = d.stamp();
-  const day = n.date ?? now.day, categoryId = categoryFor(shop, d.book.entries, d.book.categories) ?? 'other', rate = rateOf(d.book.payments.find((p) => p.id === paymentId));
+  const known = (name: string) => categoryFor(name, d.book.entries, d.book.categories);
+  const day = n.date ?? now.day, categoryId = known(note) ?? known(shop) ?? 'other', rate = rateOf(d.book.payments.find((p) => p.id === paymentId));
   // The bank tells the price alone, in 台幣 also when it was paid in 日幣. The fee comes on the statement.
-  const far = n.amount !== null && rate > 0 && (n.abroad || likelyAbroad(d.book, { note: shop, categoryId, date: day }));
+  const far = n.amount !== null && rate > 0 && (n.abroad || likelyAbroad(d.book, { note, categoryId, date: day }));
   const e: Entry = {
-    id: `notice-${at}`, createdAt: at, updatedAt: at, kind: 'expense', date: day, time: n.time ?? now.time, ...(far ? charged(n.amount!, rate, false) : { amount: n.amount ?? 0 }),
-    categoryId, paymentId, note: shop, source: 'notice', notice: { from, text }, check: true,
+    id: `notice-${at}-${crypto.randomUUID().slice(0, 8)}`, createdAt: at, updatedAt: at, kind: 'expense', date: day, time: n.time ?? now.time, ...(far ? charged(n.amount!, rate, false) : { amount: n.amount ?? 0 }),
+    categoryId, paymentId, note, source: 'notice', notice: { from, text, ...(shop && { shop }) }, check: true,
     ...(n.foreign && { foreign: n.foreign }),
   };
   const twin = samePayment(e, d.book.entries);
   if (twin) {
-    // The second message may know the shop, or which card was charged.
-    const better = { ...twin, ...(!twin.note && shop && { note: shop, categoryId: e.categoryId }), ...((named || !twin.paymentId) && paymentId && { paymentId }), ...(twin.check && twin.fee === undefined && e.fee !== undefined && charged(price(twin), rate, false, undefined, sum([twin.covered ?? 0, frontedIn(twin)]))) };
+    const better = joined(twin, e, d.book.payments, rate);
     if (!twin.deleted && JSON.stringify(better) !== JSON.stringify(twin)) await d.save(`補上通知 ${twin.amount} 元`, [{ kind: 'entry', rec: better }]);
+    return { saved: false, text: better.note && !twin.note ? `補上店名，${better.note} ${money(better.amount)} 元` : '這筆剛剛記過了' };
+  }
+  await d.save(`通知記帳 ${note} ${e.amount} 元`, [{ kind: 'entry', rec: e }]);
+  // The bank and LINE Pay write in the same second, and neither request saw the other's record.
+  const all = await d.again(), mine = all.book.entries.find((x) => x.id === e.id && !x.deleted), other = mine && samePayment(mine, all.book.entries.filter((x) => !x.deleted));
+  if (mine && other) {
+    const [kept, extra] = other.id < mine.id ? [other, mine] : [mine, other];
+    await all.save(`合成同一筆 ${kept.amount} 元`, [{ kind: 'entry', rec: joined(kept, extra, d.book.payments, rate) }, { kind: 'entry', rec: { ...extra, deleted: true } }]);
     return { saved: false, text: '這筆剛剛記過了' };
   }
-  await d.save(`通知記帳 ${shop} ${e.amount} 元`, [{ kind: 'entry', rec: e }]);
   const what = n.amount === null ? `${n.foreign!.currency} ${n.foreign!.amount}，台幣金額等你補` : `${money(e.amount)} 元${e.fee ? `（含國外手續費 ${money(e.fee)}）` : ''}`;
-  return { saved: true, text: [`記下了，${shop || nameOf(d, e.categoryId)} ${what}`, leftLine(d, now.day)].filter(Boolean).join('。') };
+  return { saved: true, text: [`記下了，${note || nameOf(d, e.categoryId)} ${what}`, leftLine(d, now.day)].filter(Boolean).join('。') };
 }
 
 /** 說一句就記. */

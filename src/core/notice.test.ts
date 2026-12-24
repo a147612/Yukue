@@ -17,6 +17,8 @@ describe('payment notifications', () => {
     ['您於 12月31日 23:50 網路消費 $390', { amount: 390, shop: '', time: '23:50' }],
     ['海外消費 JPY 1,200 於「車站便當」交易成功', { amount: null, shop: '車站便當', foreign: { currency: 'JPY', amount: 1200 } }],
     ['刷卡 USD 10.99 約新台幣 352 元', { amount: 352, foreign: { currency: 'USD', amount: 10.99 } }],
+    ['LINE 錢包\nLINE Pay 付款 NT$ 60\n付款完成。\n商店名稱: 小巷子 車站店', { amount: 60, shop: '小巷子 車站店' }],
+    ['付款 NT$ 90\n商店名稱: 海邊活動中心', { amount: 90, shop: '海邊活動中心' }],
   ])('reads %s', (text, want) => expect(readNotice(text, NOW)).toMatchObject(want));
 
   it.each([
@@ -24,11 +26,21 @@ describe('payment notifications', () => {
     ['您的信用卡於12/23 12:34在小巷子咖啡消費NT$1,280元', false], ['國內外消費通知:小巷子咖啡 NT$1,280元', false],
   ])('knows whether it was abroad: %s', (text, abroad) => expect(readNotice(text, NOW)?.abroad).toBe(abroad));
 
+  it.each([
+    ['小巷子\nNT$320.00', '小巷子', { amount: 320, shop: '小巷子', abroad: false }],
+    ['小巷子\n320.00', '小巷子', { amount: 320 }],
+    ['駅前カフェ\n¥1,200', '駅前カフェ', { amount: null, foreign: { currency: 'JPY', amount: 1200 }, abroad: true }],
+    ['Star Shop\nUS$10.99', 'Star Shop', { amount: null, foreign: { currency: 'USD', amount: 10.99 } }],
+  ])('reads what 錢包 tells: %s', (text, title, want) => expect(readNotice(text, NOW, title)).toMatchObject(want));
+  it('takes no date from the name of a shop', () => {
+    expect(readNotice('付款 NT$ 90\n商店名稱: 7-11 車站門市', '2026-07-20')).not.toHaveProperty('date');
+  });
+
   it('puts late December in the year before when read in January', () => {
     expect(readNotice('12/31 23:50 消費 $390', '2027-01-01')).toMatchObject({ date: '2026-12-31' });
   });
 
-  it.each(['刷卡消費滿NT$3,000送100元', '本期帳單應繳金額 NT$12,345', '退款 NT$500 已處理', '交易失敗 NT$500', '限時優惠 8 折只要 99 元', '您的包裹到了', '驗證碼 123456，消費 NT$500'])('leaves out %s', (text) => expect(readNotice(text, NOW)).toBeNull());
+  it.each(['刷卡消費滿NT$3,000送100元', '本期帳單應繳金額 NT$12,345', '退款 NT$500 已處理', '交易失敗 NT$500', '限時優惠 8 折只要 99 元', '【限時優惠】刷卡 NT$99 起', '小明轉帳給你 NT$500', 'LINE Pay Money 儲值完成 NT$1,000', '您的包裹到了', '驗證碼 123456，消費 NT$500'])('leaves out %s', (text) => expect(readNotice(text, NOW)).toBeNull());
 
   it('knows the card by the message or the app', () => {
     expect(cardNamed('LINE Pay 月光銀行 付款 NT$55', ways)).toBe('moon');

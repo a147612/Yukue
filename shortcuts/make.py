@@ -72,15 +72,15 @@ def holds(prop, word):
     return {'Property': prop, 'Operator': 0, 'Removable': True, 'Values': {prop: word}}
 
 
-def notice(name, app=None, any_of=()):
+def notice(name, app=None, all_of=()):
     """通知記帳: passes a notification on to ゆくえ, which keeps payments and drops the rest."""
     by = uid(name)
     when = {'__enabled__': True, '__notify__': False, '__show_confirmation__': False}
     if app:
         when['SelectedApps'] = app
-    if any_of:
+    if all_of:
         when['Conditions'] = {'WFSerializationType': 'WFContentPredicateTableTemplate', 'Value': {
-            'WFActionParameterFilterPrefix': 0, 'WFContentPredicateBoundedDate': False, 'WFActionParameterFilterTemplates': [holds(*x) for x in any_of]}}
+            'WFActionParameterFilterPrefix': 0, 'WFContentPredicateBoundedDate': False, 'WFActionParameterFilterTemplates': [holds(*x) for x in all_of]}}
     w = workflow([
         action('downloadurl', UUID=uid(name + ' send'), WFURL='', WFHTTPMethod='POST', ShowHeaders=False, WFHTTPBodyType='JSON',
                WFJSONValues=body(app=told('App', by), title=told('Title', by), subtitle=told('Subtitle', by), body=told('Body', by))),
@@ -91,10 +91,10 @@ def notice(name, app=None, any_of=()):
 
 # Which bank it is stays with its owner, who picks the app when adding this one.
 BANK = notice('notice bank')
-# Chats are nobody's business: only what looks like LINE Pay or a bank's own account is passed on.
+# Chats are nobody's business: only LINE Pay's own account, 「LINE 錢包」, is passed on. A bank's account in
+# LINE names no sum in its notifications. One condition only: iOS runs it when all of them hold, not any.
 LINE = notice('notice line', {'BundleIdentifier': 'jp.naver.line', 'Name': 'LINE', 'TeamIdentifier': 'VUTU7AKEUR'},
-              # The system also keeps the last word by itself, so the one that matters most comes last.
-              [('Title', '信用卡'), ('Title', '銀行'), ('Title', 'LINE Pay')])
+              [('Title', '錢包')])
 
 if __name__ == '__main__':
     for name, w in {'add.shortcut': ADD, 'notice-bank.shortcut': BANK, 'notice-line.shortcut': LINE}.items():

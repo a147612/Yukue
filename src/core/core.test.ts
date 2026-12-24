@@ -7,7 +7,7 @@ import { amounts, creditHeld, dueIn, numberIn } from './instalments.ts';
 import { sum } from './money.ts';
 import { due, dueFor, entryFor, occurrences, upcoming } from './recurring.ts';
 import { byHand } from './owner.ts';
-import { suggest } from './suggest.ts';
+import { namesFor, suggest } from './suggest.ts';
 
 const TODAY = '2026-12-23';
 
@@ -274,6 +274,13 @@ describe('analysis', () => {
 });
 
 describe('suggest', () => {
+  it('names a payment without one by what cost the same, then by what is usual', () => {
+    const book = { ...sampleBook(), entries: [
+      ...['2026-12-01', '2026-12-02', '2026-12-03'].map((d) => entry(d, 65, { note: '綠茶', paymentId: 'card' })),
+      entry('2026-12-04', 320, { note: '小巷子', paymentId: 'card' }), entry('2026-12-05', 320, { note: '市場', paymentId: 'cash' }), entry('2026-12-06', 320, { note: '破冰船', categoryId: 'trip' }),
+    ] };
+    expect(namesFor(entry('2026-12-23', 320, { paymentId: 'card' }), book, '2026-12-23').map((s) => s.note)).toEqual(['小巷子', '綠茶']);
+  });
   const list = [
     entry('2026-12-20', 110, { note: '雞肉飯', time: '12:10', paymentId: 'cash' }),
     entry('2026-12-21', 110, { note: '雞肉飯', time: '12:20' }),

@@ -1,5 +1,6 @@
-import { onCard } from './abroad.ts';
+import { charged, onCard, price } from './abroad.ts';
 import { addDays } from './dates.ts';
+import { frontedIn, sum } from './money.ts';
 import { fold } from './text.ts';
 import type { Day, Entry, Payment } from './types.ts';
 
@@ -18,26 +19,37 @@ export interface Notice {
   abroad: boolean;
 }
 
-const NT = String.raw`(?:NT\$?|NTD|TWD|新?[臺台]幣|\$)`;
+const NT = String.raw`(?:NT\$?|NTD|TWD|新?[臺台]幣|(?<![A-Z])\$)`;
 const NUM = String.raw`([\d,]*\d(?:\.\d{1,2})?)`;
 const ABROAD = 'JPY|USD|EUR|KRW|CNY|HKD|GBP|THB|SGD|AUD|VND|MYR';
+/** Signs that Apple Pay writes instead of a code. */
+const SIGNS: [RegExp, string][] = [[/US\$/gi, 'USD '], [/HK\$/gi, 'HKD '], [/S\$/g, 'SGD '], [/A\$/g, 'AUD '], [/(?:JP)?¥/gi, 'JPY '], [/₩/g, 'KRW '], [/€/g, 'EUR '], [/£/g, 'GBP '], [/฿/g, 'THB ']];
 const FAR = /(?<!國內)(?:國外|海外|境外|跨國)\s*(?:網路|線上|一般)?\s*(?:消費|交易|刷卡|付款|支付|網購|特店|商店)/;
 const num = (s: string) => +s.replaceAll(',', '');
 
 /** Offers, bills and refunds name sums too, and none of them is a purchase. */
-const NOT_SPENT = /消費滿|刷滿|滿\s*(?:NT|\$|[\d,]+\s*元)|回饋|優惠|現折|折扣|抽獎|登錄|活動|贈|帳單|應繳|繳款|繳費期限|已入帳|轉入|存入|退款|退貨|退刷|取消|沖正|失敗|未成功|拒絕|驗證碼|額度(?:調整|提高)/;
+const NOT_SPENT = /消費滿|刷滿|滿\s*(?:NT|\$|[\d,]+\s*元)|回饋|優惠|現折|折扣|抽獎|登錄|活動|贈|帳單|應繳|繳款|繳費期限|已入帳|轉入|存入|退款|退貨|退刷|取消|沖正|失敗|未成功|拒絕|驗證碼|轉帳給[你您]|(?:儲值|加值)(?:成功|完成)|額度(?:調整|提高)/;
 
-export function readNotice(raw: string, now: Day): Notice | null {
-  const text = raw.normalize('NFKC');
-  if (NOT_SPENT.test(text)) return null;
-  const twd = new RegExp(`${NT}\\s*:?\\s*${NUM}`, 'i').exec(text) ?? new RegExp(`${NUM}\\s*元`).exec(text);
-  const far = new RegExp(`(${ABROAD})\\s*\\$?\\s*${NUM}`, 'i').exec(text) ?? new RegExp(`${NUM}\\s*(${ABROAD})`, 'i').exec(text);
-  if (!twd && !far) return null;
-  const out: Notice = { amount: twd ? num(twd[1]) : null, shop: shopIn(text), abroad: !!far || FAR.test(text) };
+/** 錢包 tells an Apple Pay payment with the shop as the title. */
+export const fromWallet = (app: string): boolean => /^(?:錢包|钱包|wallet|apple\s*pay)$/i.test(app.trim());
+
+/** Reads one message. `title` is given when it holds the shop and nothing else. */
+export function readNotice(raw: string, now: Day, title?: string): Notice | null {
+  const text = SIGNS.reduce((t, [sign, code]) => t.replace(sign, code), raw.normalize('NFKC')), named = title?.normalize('NFKC').trim() ?? '';
+  // A shop may well be called 活動中心 or 7-11, and neither is about the payment.
+  const without = (shop?: string) => (shop ? text.replace(shop, ' ') : text);
+  if (NOT_SPENT.test(without(named || LABELLED.exec(text)?.[1]))) return null;
+  const shop = named || shopIn(text), said = without(shop);
+  const twd = new RegExp(`${NT}\\s*:?\\s*${NUM}`, 'i').exec(said) ?? new RegExp(`${NUM}\\s*元`).exec(said);
+  const far = new RegExp(`(${ABROAD})\\s*\\$?\\s*${NUM}`, 'i').exec(said) ?? new RegExp(`${NUM}\\s*(${ABROAD})`, 'i').exec(said);
+  // A sum on a line of its own, passed on without its sign.
+  const plain = named && !twd && !far ? new RegExp(`^\\s*${NUM}\\s*$`, 'm').exec(said) : null, home = twd ?? plain;
+  if (!home && !far) return null;
+  const out: Notice = { amount: home ? num(home[1]) : null, shop, abroad: !!far || FAR.test(said) };
   if (far) out.foreign = /^[A-Z]/i.test(far[1]) ? { currency: far[1].toUpperCase(), amount: num(far[2]) } : { currency: far[2].toUpperCase(), amount: num(far[1]) };
   if (!out.amount && !out.foreign?.amount) return null;
 
-  const day = /(?:(\d{4})[/.年-])?(\d{1,2})[/.月-](\d{1,2})(?!\d)/.exec(text), clock = /(?<!\d)([01]?\d|2[0-3]):([0-5]\d)/.exec(text);
+  const day = /(?:(\d{4})[/.年-])?(\d{1,2})[/.月-](\d{1,2})(?!\d)/.exec(said), clock = /(?<!\d)([01]?\d|2[0-3]):([0-5]\d)/.exec(said);
   if (day && +day[2] <= 12 && +day[3] <= 31) {
     const md = `${day[2].padStart(2, '0')}-${day[3].padStart(2, '0')}`;
     const d = `${day[1] ?? now.slice(0, 4)}-${md}`;
@@ -49,10 +61,12 @@ export function readNotice(raw: string, now: Day): Notice | null {
   return out;
 }
 
+const LABELLED = /(?:特約商店|商店名稱|消費地點|消費商店|商店|特店|店家|店名)\s*[:為]?\s*[「【]?([^\n,,。;」】()]{1,30})/;
+
 function shopIn(text: string): string {
   const stop = String.raw`[^\s,,。;、()\[\]【】「」]`;
   const tries = [
-    /(?:特約商店|商店名稱|消費地點|消費商店|商店|特店|店家|店名)\s*[:為]?\s*[「【]?([^\n,,。;」】()]{1,30})/,
+    LABELLED,
     /付款給\s*[「【]?([^\n,,。;」】()]{1,30})/,
     new RegExp(`(?:於|在|至)\\s*(?:[\\d/:.年月日-]+\\s*)*[「【]?(${stop}{1,30}?)[」】]?\\s*(?:消費|刷卡|付款|支付|交易|購買|感應)`),
     /[「【]([^」】\n]{1,30})[」】]\s*(?:消費|刷卡|付款|支付|交易)/,
@@ -74,9 +88,30 @@ export function cardNamed(text: string, payments: Payment[]): string | null {
 
 const minute = (e: { date: Day; time?: string }) => Date.parse(`${e.date}T${e.time ?? '12:00'}Z`) / 60_000;
 
-/** The same payment told by another app: LINE Pay and the bank both write when LINE Pay charges the card. */
+/**
+ * The same payment told by another app: LINE Pay and the bank both write when
+ * LINE Pay charges the card. After two payments of one sum, a message that
+ * names the shop belongs to the one that lacks it, and otherwise to the nearest.
+ */
 export function samePayment(e: Entry, entries: Entry[]): Entry | undefined {
-  return entries.find((x) => x.notice && e.notice && x.kind === 'expense' && onCard(x) === onCard(e) && Math.abs(minute(x) - minute(e)) <= (x.notice.from === e.notice.from ? (x.notice.text === e.notice.text ? 1 : -1) : 10));
+  const apart = (x: Entry) => Math.abs(minute(x) - minute(e)), rank = (x: Entry) => (x.deleted ? 2 : 0) + (e.notice?.shop && x.note ? 1 : 0);
+  return entries.filter((x) => x.id !== e.id && x.notice && e.notice && x.kind === 'expense' && onCard(x) === onCard(e) && apart(x) <= (x.notice.from === e.notice.from ? (x.notice.text === e.notice.text ? 1 : -1) : 10))
+    .sort((a, b) => rank(a) - rank(b) || apart(a) - apart(b))[0];
+}
+
+/**
+ * One record out of what two messages told of a payment. The second may know
+ * the shop, the card or the fee. What was filled in by hand stays as it is.
+ */
+export function joined(first: Entry, second: Entry, payments: Payment[], rate: number): Entry {
+  const n = second.notice!, card = cardNamed(`${n.from}\n${n.text}`, payments);
+  return {
+    ...first,
+    ...(!first.note && second.note && { note: second.note, ...(first.categoryId === 'other' && { categoryId: second.categoryId }) }),
+    ...(first.notice && !first.notice.shop && n.shop && !first.note && { notice: { ...first.notice, shop: n.shop } }),
+    ...(((first.check && card) || !first.paymentId) && second.paymentId && { paymentId: card ?? second.paymentId }),
+    ...(first.check && first.fee === undefined && second.fee !== undefined && charged(price(first), rate, false, undefined, sum([first.covered ?? 0, frontedIn(first)]))),
+  };
 }
 
 /** Something written down by hand that a notification may be about. */

@@ -31,6 +31,9 @@ export class Desk {
     return d;
   }
 
+  /** The book as it is now, with what others wrote in the meantime. */
+  again = (): Promise<Desk> => Desk.open(this.store);
+
   /** Later than anything in the book, so that this edit wins on every device. */
   stamp(): number {
     this.stampAt ||= Math.max(this.store.now(), ...[...this.raw.values()].map((r) => Number(r.updated_at) + 1));

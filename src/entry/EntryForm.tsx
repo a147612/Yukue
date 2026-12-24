@@ -5,7 +5,7 @@ import { today } from '../core/dates.ts';
 import { frontedIn } from '../core/money.ts';
 import { byHand } from '../core/owner.ts';
 import { entryFor, type Due } from '../core/recurring.ts';
-import { suggest } from '../core/suggest.ts';
+import { namesFor, suggest } from '../core/suggest.ts';
 import { fold } from '../core/text.ts';
 import type { Day, Entry } from '../core/types.ts';
 import { getBook, newId, save, stamp, useBook } from '../data/store.ts';
@@ -43,7 +43,9 @@ const lastPayment = (): string | null => {
 const blank = (date: Day = today()): Draft =>
   ({ ...NEAR, kind: 'expense', amount: '', others: [], note: '', categoryId: null, picked: false, paymentId: lastPayment(), date, time: clock(), timed: false });
 const from = (e: Entry): Draft => ({
-  ...farFrom(e), others: partsFrom(e), kind: e.kind, note: e.note, categoryId: e.categoryId, picked: true, paymentId: e.paymentId, date: e.date,
+  ...farFrom(e), others: partsFrom(e), kind: e.kind, note: e.note, categoryId: e.categoryId,
+  // A notification that named no shop leaves the category open too.
+  picked: !(e.check && e.categoryId === 'other'), paymentId: e.paymentId, date: e.date,
   time: e.time ?? '', timed: !!e.time,
   // A notification that named only 日幣: the price in 台幣 is still to be typed.
   ...(!e.amount && e.foreign && !e.fronted && { abroad: true }),
@@ -66,16 +68,17 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
   const cost = costOf(d.amount, d, payment, likely, others), { amount } = cost;
 
   const ideas = useMemo(() => {
-    if (!expense || (entry && fold(d.note) === fold(entry.note)) || due) return [];
+    if (!expense || (entry?.note && fold(d.note) === fold(entry.note)) || due) return [];
+    if (entry && !d.note.trim()) return namesFor(entry, book, now, 8);
     const list = suggest(relevant(d.note.trim() ? book.entries : byHand(book, now), book.categories, onTrip), d.note, now, d.note.trim() ? 6 : 8);
-    return list.filter((s) => !(fold(s.note) === fold(d.note) && s.amount === amount));
+    return list.filter((s) => !(fold(s.note) === fold(d.note) && (entry || s.amount === amount)));
   }, [book, now, expense, entry, due, d.note, amount, onTrip]);
 
   const cats = useMemo(() => new Map(book.categories.map((c) => [c.id, c])), [book.categories]);
   const rename = (note: string) => {
     const more: Partial<Draft> = { note };
     if (!d.picked && note.trim()) {
-      more.categoryId = expense ? categoryFor(note, book.entries, book.categories) : learned(book.entries).get(`income ${fold(note)}`) ?? null;
+      more.categoryId = (expense ? categoryFor(note, book.entries, book.categories) : learned(book.entries).get(`income ${fold(note)}`)) ?? entry?.categoryId ?? null;
     }
     set(more);
   };
@@ -140,8 +143,8 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
       {ideas.length > 0 && (
         <div className="scroll-row ideas" aria-label={d.note ? '記過的' : '最常記的'}>
           {ideas.map((s) => (
-            <button key={s.note} type="button" className="pill" onClick={() => set({ ...(s.fee === undefined ? { ...NEAR, amount: String(s.amount) } : farFrom(s)), note: s.note, categoryId: s.categoryId, picked: true, ...(s.paymentId && { paymentId: s.paymentId }) })}>
-              <Tinted cat={cats.get(s.categoryId)} size={17} />{s.note}<b>{yuan(s.amount)}</b>
+            <button key={s.note} type="button" className="pill" onClick={() => set({ note: s.note, categoryId: s.categoryId, picked: true, ...(!entry && { ...(s.fee === undefined ? { ...NEAR, amount: String(s.amount) } : farFrom(s)), ...(s.paymentId && { paymentId: s.paymentId }) }) })}>
+              <Tinted cat={cats.get(s.categoryId)} size={17} />{s.note}{!entry && <b>{yuan(s.amount)}</b>}
             </button>
           ))}
         </div>

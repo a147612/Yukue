@@ -84,8 +84,8 @@ export interface Entry extends Base {
   tripId?: string;
   /** What was charged abroad. `amount` stays in 台幣. */
   foreign?: { currency: string; amount: number };
-  /** Written from a notification: which app sent it, and its words. */
-  notice?: { from: string; text: string };
+  /** Written from a notification: which app sent it, its words, and the shop as it was named in one of them. */
+  notice?: { from: string; text: string; shop?: string };
   /** Recorded without anyone looking. Counts as spent, and asks to be looked at. */
   check?: boolean;
   /** The day it was ticked off against a card statement. */

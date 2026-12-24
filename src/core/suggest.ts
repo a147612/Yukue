@@ -1,8 +1,9 @@
-import { price } from './abroad.ts';
-import { learned } from './categories.ts';
+import { onCard, price } from './abroad.ts';
+import { learned, relevant } from './categories.ts';
 import { daysBetween } from './dates.ts';
+import { byHand } from './owner.ts';
 import { fold } from './text.ts';
-import type { Day, Entry } from './types.ts';
+import type { Book, Day, Entry } from './types.ts';
 
 export interface Suggestion {
   note: string;
@@ -67,4 +68,11 @@ export function suggest(entries: Entry[], text: string, now: Day, limit = 6): Su
         count: list.length,
       };
     });
+}
+
+/** 這筆花在哪裡: for a payment that came without a name. What cost the same before comes first, then what is recorded most. */
+export function namesFor(e: Entry, book: Book, now: Day, limit = 6): Suggestion[] {
+  const past = relevant(byHand(book, now), book.categories, false).filter((x) => x.id !== e.id && (!x.paymentId || !e.paymentId || x.paymentId === e.paymentId));
+  const same = suggest(past.filter((x) => onCard(x) === onCard(e)), '', now, limit), names = new Set(same.map((s) => fold(s.note)));
+  return [...same, ...suggest(past, '', now, limit * 2).filter((s) => !names.has(fold(s.note)))].slice(0, limit);
 }

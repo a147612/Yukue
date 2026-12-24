@@ -260,9 +260,69 @@ describe('the phone', () => {
   });
   it('counts one payment once when LINE Pay and the bank both tell of it', async () => {
     await notice({ app: '星海 Wallet', body: '您的信用卡於12/23 12:28消費NT$55元' });
-    expect(await notice({ app: 'LINE', title: 'LINE Pay', body: '付款完成\n付款給 好喝茶飲\nNT$ 55' })).toMatchObject({ saved: false, text: '這筆剛剛記過了' });
+    expect(await notice({ app: 'LINE', title: 'LINE Pay', body: '付款完成\n付款給 好喝茶飲\nNT$ 55' })).toMatchObject({ saved: false, text: '補上店名，好喝茶飲 55 元' });
     expect(entries()).toHaveLength(5);
     expect(last()).toMatchObject({ note: '好喝茶飲', paymentId: 'card', categoryId: 'food/tea' });
+  });
+  describe('one payment told by several messages', () => {
+    const bank = { app: '星海 Wallet', title: '星海銀行', body: '信用卡消費60元通知' };
+    const line = (shop: string) => ({ app: 'LINE', title: 'LINE 錢包', body: `LINE Pay 付款 NT$ 60\n付款完成。\n商店名稱: ${shop}` });
+    const change = async (more: Partial<Entry>) => { const e = last(); await store.put([toRow('u', 'entry', { ...e, ...more, updatedAt: store.map.get(`entry ${e.id}`)!.updated_at + 1 })]); };
+
+    it('takes the shop from whichever has it, in either order', async () => {
+      for (const order of [[bank, line('小巷子 車站店')], [line('小巷子 車站店'), bank]]) {
+        for (const e of entries().filter((r) => r.id.startsWith('notice'))) store.map.delete(`entry ${e.id}`);
+        for (const n of order) await notice(n);
+        await notice({ app: 'LINE', title: '星海銀行', body: '您有一則新的消費通知' });
+        expect(entries()).toHaveLength(5);
+        // The branch is left out, and the category is the one 小巷子 had.
+        expect(last()).toMatchObject({ amount: 60, note: '小巷子', categoryId: 'food', paymentId: 'card', check: true });
+      }
+    });
+    it('makes one record of two that come in the same moment', async () => {
+      await Promise.all([notice(bank), notice(line('好喝茶飲 車站店'))]);
+      expect(entries()).toHaveLength(5);
+      expect(last()).toMatchObject({ amount: 60, note: '好喝茶飲', categoryId: 'food/tea' });
+      expect((await tool('list_entries', { from: '2026-12-23' })).text).toContain('1 entries');
+    });
+    it('leaves alone what was filled in by hand', async () => {
+      await notice(bank);
+      await change({ note: '請同事', categoryId: 'gift/treat', check: undefined });
+      await notice(line('好喝茶飲'));
+      expect(last()).toMatchObject({ note: '請同事', categoryId: 'gift/treat' });
+      expect(entries()).toHaveLength(5);
+    });
+    it('fills in only the name when the category was picked by hand', async () => {
+      await notice(bank);
+      await change({ categoryId: 'gift/treat' });
+      await notice(line('好喝茶飲'));
+      expect(last()).toMatchObject({ note: '好喝茶飲', categoryId: 'gift/treat' });
+    });
+    it('tells two payments of the same sum apart', async () => {
+      await notice(bank);
+      await notice(line('好喝茶飲'));
+      store.clock += 4 * 60_000;
+      await notice(bank);
+      await notice(line('小巷子 車站店'));
+      expect(entries().filter((r) => r.id.startsWith('notice')).map((r) => r.data.note)).toEqual(['好喝茶飲', '小巷子']);
+    });
+    it('goes on calling a shop by the name it was given', async () => {
+      await notice(line('海星食品有限公司'));
+      expect(last()).toMatchObject({ note: '海星食品有限公司', categoryId: 'other' });
+      await change({ note: '海星便當', categoryId: 'food/meal', check: undefined });
+      store.clock += 24 * 3600_000;
+      await notice(line('海星食品有限公司'));
+      expect(entries()).toHaveLength(6);
+      expect(last()).toMatchObject({ note: '海星便當', categoryId: 'food/meal', date: '2026-12-24' });
+    });
+  });
+  it('reads an Apple Pay payment told by 錢包, with the shop as its title', async () => {
+    await notice({ app: '星海 Wallet', title: '星海銀行', body: '信用卡消費320元通知' });
+    await notice({ app: '錢包', title: '小巷子', body: 'NT$320.00' });
+    expect(entries()).toHaveLength(5);
+    expect(last()).toMatchObject({ amount: 320, note: '小巷子', categoryId: 'food' });
+    await notice({ app: 'Wallet', title: '7-ELEVEN', body: 'NT$45' });
+    expect(last()).toMatchObject({ amount: 45, note: '7-ELEVEN', date: '2026-12-23' });
   });
   it('keeps what it could not read, and ignores the rest', async () => {
     expect(await notice({ app: '星海 Wallet', body: '刷卡消費滿NT$3,000送100元' })).toMatchObject({ saved: false });
