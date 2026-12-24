@@ -1,8 +1,8 @@
 import { bigOf } from './categories.ts';
 import { addDays } from './dates.ts';
-import { sum } from './money.ts';
+import { paidOut, sum } from './money.ts';
 import { fold } from './text.ts';
-import type { Book, Day, Entry, Payment } from './types.ts';
+import type { Book, Day, Entry, Fronted, Payment } from './types.ts';
 
 // 國外交易手續費. A bank adds it to every purchase abroad, and to one paid in
 // 台幣 to a shop abroad, and lists it on a line of its own. An entry holds the
@@ -27,16 +27,16 @@ export function feeWithin(total: number, rate: number): number {
 /** An amount without the fee in it. */
 export const price = (e: { amount: number; fee?: number }): number => sum([e.amount, -(e.fee ?? 0)]);
 /** What the shop charged the card: the first of the two lines on the statement. */
-export const onCard = (e: { amount: number; fee?: number; covered?: number }): number => sum([price(e), e.covered ?? 0]);
+export const onCard = (e: { amount: number; fee?: number; covered?: number; fronted?: Fronted[] }): number => sum([paidOut(e), -(e.fee ?? 0)]);
 
 /**
  * `typed` with the fee added to it, or taken to be in it already. A fee given
- * by hand counts as it is. `covered` is charged besides and paid by someone
- * else, but not the fee on it.
+ * by hand counts as it is. `besides` is charged along with it and paid by
+ * someone else (公司補助, 幫別人墊), but not the fee on it.
  */
-export function charged(typed: number, rate: number, inside: boolean, given?: number, covered = 0): { amount: number; fee: number; covered?: number } {
-  const all = sum([typed, covered]), fee = Math.min(given ?? (inside ? feeWithin(all, rate) : feeOn(all, rate)), inside ? typed : Infinity);
-  return { amount: inside ? typed : sum([typed, fee]), fee, ...(covered > 0 && { covered }) };
+export function charged(typed: number, rate: number, inside: boolean, given?: number, besides = 0): { amount: number; fee: number } {
+  const all = sum([typed, besides]), fee = Math.min(given ?? (inside ? feeWithin(all, rate) : feeOn(all, rate)), inside ? typed : Infinity);
+  return { amount: inside ? typed : sum([typed, fee]), fee };
 }
 
 /** Whether to expect a fee: the same thing had one last time, or this is a trip and the last card payment on it had one. */

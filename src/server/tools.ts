@@ -4,14 +4,14 @@ import { budgetFor, categoryUse, FUND_SINCE, isOver, summarize } from '../core/b
 import { bigOf, bucketsOf, categoryFor } from '../core/categories.ts';
 import { addMonths, dayIn, monthOf, weekday } from '../core/dates.ts';
 import { amounts, numberIn } from '../core/instalments.ts';
-import { cost, sum } from '../core/money.ts';
+import { cost, frontedIn, owedBy, sum } from '../core/money.ts';
 import { cardsOf } from '../core/notice.ts';
 import { placer } from '../core/owner.ts';
 import { BY_CARD } from '../core/quick.ts';
 import { due } from '../core/recurring.ts';
 import type { Change } from '../core/rows.ts';
 import { fold } from '../core/text.ts';
-import type { Bucket, Budget, Category, Day, Entry, Instalment, Month, Payment, Recurring, Rule } from '../core/types.ts';
+import type { Bucket, Budget, Category, Day, Entry, Fronted, Instalment, Month, Payment, Recurring, Rule } from '../core/types.ts';
 import type { Clock } from './phone.ts';
 import type { Desk } from './store.ts';
 
@@ -56,30 +56,42 @@ function payment(d: Desk, v: unknown): string | null {
 }
 /** A client that read the list of tools before a field was in it sends everything as text. */
 const plain = (v: unknown) => (v === 'true' ? true : v === 'false' || v === 'null' || v === '' ? null : v);
-/** What `foreign_fee` and `covered` ask for, on an entry or a recurring item. `amount` is the new one if one was given. */
-function withFee<T extends { kind: Entry['kind']; amount: number; fee?: number; covered?: number; paymentId: string | null }>(d: Desk, x: T, given: { foreign_fee?: unknown; covered?: unknown }, amount?: number): T {
-  const asked = plain(given.foreign_fee), cover = plain(given.covered), { fee: old, covered: was, ...rest } = x;
+function frontedOf(given: unknown): Fronted[] {
+  let v = plain(given);
+  if (typeof v === 'string') try { v = JSON.parse(v); } catch { /* said below */ }
+  if (v === null) return [];
+  if (!Array.isArray(v)) throw new Wrong('fronted must be a list of { amount, person?, returned_on? }');
+  return (v as Json[]).map((f) => ({ amount: amountOf(f?.amount, 'fronted amount'), ...(typeof f.person === 'string' && f.person.trim() && { person: f.person.trim() }), ...(f.returned_on ? { returnedOn: dayOr(f.returned_on, '') } : {}) })).filter((f) => f.amount > 0);
+}
+/** What `foreign_fee`, `covered` and `fronted` ask for, on an entry or a recurring item. `amount` is the new one if one was given. */
+function withFee<T extends { kind: Entry['kind']; amount: number; fee?: number; covered?: number; fronted?: Fronted[]; paymentId: string | null }>(d: Desk, x: T, given: { foreign_fee?: unknown; covered?: unknown; fronted?: unknown }, amount?: number): T {
+  const asked = plain(given.foreign_fee), cover = plain(given.covered), { fee: old, covered: was, fronted: had, ...rest } = x;
+  const fronted = (given.fronted === undefined ? had : frontedOf(given.fronted)) ?? [], others = frontedIn({ fronted }), split = x.kind === 'expense' && fronted.length > 0 && { fronted };
+  if (given.fronted !== undefined && fronted.length && x.kind !== 'expense') throw new Wrong('fronted is for an expense');
   const way = d.book.payments.find((p) => p.id === x.paymentId), rate = rateOf(way), byCard = x.kind === 'expense' && way?.type === 'card';
   if (asked === null || asked === false || (asked === undefined && (old === undefined || !byCard))) {
     if (cover) throw new Wrong('covered goes together with foreign_fee');
-    return { ...rest, amount: amount ?? price(x) } as T;
+    return { ...rest, amount: amount ?? price(x), ...split } as T;
   }
   if (!byCard) throw new Wrong('foreign_fee is for an expense paid by credit card');
-  const covered = cover === undefined ? was : cover === null ? 0 : amountOf(cover, 'covered');
-  if (asked === true || (asked === undefined && amount === undefined && cover !== undefined)) return { ...rest, ...charged(amount ?? price(x), rate, false, undefined, covered) } as T;
-  if (asked === undefined) return amount === undefined ? x : { ...rest, ...charged(amount, rate, true, undefined, covered) } as T;
+  const covered = cover === undefined ? was ?? 0 : cover === null ? 0 : amountOf(cover, 'covered'), besides = sum([covered, others]), more = { ...(covered > 0 && { covered }), ...split };
+  // Only a different sum changes the fee, not who it was for or that it came back.
+  if (asked === true || (asked === undefined && amount === undefined && (cover !== undefined || others !== frontedIn(x)))) return { ...rest, ...charged(amount ?? price(x), rate, false, undefined, besides), ...more } as T;
+  if (asked === undefined) return { ...rest, ...(amount === undefined ? { amount: x.amount, fee: old } : charged(amount, rate, true, undefined, besides)), ...more } as T;
   const whole = amount ?? x.amount, fee = amountOf(asked, 'foreign_fee');
   if (fee > whole) throw new Wrong('foreign_fee cannot be more than the amount it is part of');
-  return { ...rest, ...charged(whole, rate, true, fee, covered) } as T;
+  return { ...rest, ...charged(whole, rate, true, fee, besides), ...more } as T;
 }
 const feeLine = (r: Recurring) => (r.fee === undefined ? '' : ` (含國外手續費 ${money(r.fee)}${r.covered ? `, 公司補助 ${money(r.covered)} 不在金額裡` : ''})`);
 const COVERED: Json = { type: ['number', 'null'], description: '公司補助: 台幣元 that the same card payment took besides, paid back by someone else such as an employer. Not part of amount and not counted as spent, but the foreign_fee is worked out on it too, and the card statement shows it. Goes together with foreign_fee. null: none.' };
+const FRONTED: Json = { type: ['array', 'null'], description: '幫別人墊: what the same payment took besides for other people, who are to pay it back. Not part of amount and not counted as spent. The whole payment is amount + fronted: for 3,000 of which 2,000 was for a friend, amount is 1000 and fronted [{amount: 2000}]. With foreign_fee true the fee is worked out on the whole payment and is all the user\'s. When someone pays back, set returned_on instead of recording income. Replaces the whole list, so send every part again. null: none.', items: { type: 'object', properties: { amount: { type: 'number' }, person: { type: 'string', description: 'Who, if the user said so.' }, returned_on: { type: ['string', 'null'], description: 'YYYY-MM-DD, the day it was paid back.' } }, required: ['amount'] } };
+const frontedText = (e: Entry) => (e.fronted ?? []).map((f) => `${f.person ?? '沒寫是誰'} ${money(f.amount)}${f.returnedOn ? ` (${f.returnedOn} 還了)` : ''}`).join('、');
 const FEE: Json = { type: ['number', 'boolean', 'null'], description: '國外交易手續費, for a credit card payment abroad or to a foreign website. true: amount is the price without it, so the fee is worked out from the card\'s rate and added. A number: how much of amount was the fee; amount holds it already and stays. null: takes a fee off again, also out of amount. Ask when it is not clear whether an amount holds the fee.' };
 const payName = (d: Desk, id: string | null) => (id && d.book.payments.find((p) => p.id === id)?.name) || '支付方式沒記';
 
 function line(d: Desk, e: Entry): string {
   const more = [
-    e.foreign && `${e.foreign.currency} ${money(e.foreign.amount)}`, e.fee !== undefined && `含國外手續費 ${money(e.fee)}`, e.covered && `公司補助 ${money(e.covered)} 不在金額裡`, e.check && '通知記的，還沒確認', e.recurringId && '固定收支',
+    e.foreign && `${e.foreign.currency} ${money(e.foreign.amount)}`, e.fee !== undefined && `含國外手續費 ${money(e.fee)}`, e.covered && `公司補助 ${money(e.covered)} 不在金額裡`, e.fronted?.length && `幫別人墊 ${frontedText(e)}，不在金額裡`, e.check && '通知記的，還沒確認', e.recurringId && '固定收支',
   ].filter(Boolean);
   return `${e.date}${e.time ? ` ${e.time}` : ''} ${e.kind === 'income' ? '+' : ''}${money(e.amount)} ${e.note || '（沒有名字）'} [${path(d, e.categoryId)}, ${payName(d, e.paymentId)}${more.length ? `, ${more.join(', ')}` : ''}] id ${e.id}`;
 }
@@ -92,12 +104,13 @@ const FIELDS: Json = {
   date: { type: 'string', description: 'YYYY-MM-DD. Default: today in Taiwan.' },
   time: { type: 'string', description: 'HH:mm, if known.' },
   kind: { type: 'string', enum: ['expense', 'income'], description: 'Default: expense.' },
-  amount: { type: 'number', description: '台幣元, always positive. What the user themselves spent.' },
+  amount: { type: 'number', description: '台幣元, 0 or more. What the user themselves spent: what was for others goes in fronted.' },
   name: { type: 'string', description: 'What it was: a dish, a shop, a bill.' },
   category: { type: 'string', description: 'Small category as 「餐飲/手搖飲」 or its id. For a new entry, leave it out to use what this name was given last time.' },
   payment: { type: ['string', 'null'], description: '現金 or the name of a credit card, or null when not known. LINE Pay and Apple Pay are the credit card.' },
   foreign_fee: FEE,
   covered: COVERED,
+  fronted: FRONTED,
   bucket: { type: ['string', 'null'], enum: ['fixed', 'daily', 'travel', null], description: 'Only to count this one entry elsewhere than its category does.' },
 };
 const read = { readOnlyHint: true, openWorldHint: false }, write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }, harsh = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
@@ -115,6 +128,8 @@ export const TOOLS: Tool[] = [
       if (s.travelSpent) out.push(`旅遊花了 ${money(s.travelSpent)} (not part of 還能花 or 超支).`);
       if (s.travel || s.travelBefore) out.push(`旅遊基金 held ${money(s.travelBefore)} before this month and holds ${money(sum([s.travelBefore, s.travel, -s.travelSpent]))} after it. Since ${FUND_SINCE} it carries over, also below zero.`);
       if (current) out.push(`今天 (${now.day}) ${isOver(s) ? '' : `還能花 ${money(s.todayLeft)}, 今天`}花了 ${money(s.todaySpent)}.`);
+      const owed = current ? owedBy(d.book.entries) : [];
+      if (owed.length) out.push(`幫別人墊, not paid back yet (list_entries with owed): ${owed.map((o) => `${o.person || '沒寫是誰'} ${money(o.total)}`).join(', ')}.`);
       const use = categoryUse(d.book, now.day, m);
       out.push(use.length ? `Targets: ${use.map((u) => `${path(d, u.categoryId)} ${money(u.spent)}/${money(u.limit)}`).join(', ')}` : 'No targets set.');
       if (current) {
@@ -131,13 +146,14 @@ export const TOOLS: Tool[] = [
     inputSchema: obj({
       from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' }, name: { type: 'string', description: 'Part of the name.' }, category: { type: 'string' },
       payment: { type: 'string', description: 'A way to pay, or "none" for entries without one.' }, kind: { type: 'string', enum: ['expense', 'income'] }, min_amount: { type: 'number' }, max_amount: { type: 'number' },
+      owed: { type: 'boolean', description: 'Only those with 幫別人墊 that has not been paid back.' },
       not_sorted: { type: 'boolean', description: 'Only those that sit in a big category without a small one.' }, limit: { type: 'integer', minimum: 1, maximum: 500, description: 'Default 50.' },
     }),
     run(d, a) {
       const cat = a.category ? category(d, a.category).id : null, big = bigOf(d.book.categories), pay = a.payment ? payment(d, a.payment) : undefined;
       const from = dayOr(a.from, '0000'), to = dayOr(a.to, '9999'), want = a.name ? fold(String(a.name)) : '', bigs = new Set(d.book.categories.map((c) => c.parentId).filter(Boolean));
       const all = live(d.book.entries).filter((e) => e.date >= from && e.date <= to && (!want || fold(e.note).includes(want)) && (!cat || e.categoryId === cat || big.get(e.categoryId) === cat)
-        && (pay === undefined || e.paymentId === pay) && (!a.kind || e.kind === a.kind) && (a.min_amount === undefined || e.amount >= Number(a.min_amount)) && (a.max_amount === undefined || e.amount <= Number(a.max_amount)) && (!a.not_sorted || bigs.has(e.categoryId)));
+        && (pay === undefined || e.paymentId === pay) && (!a.kind || e.kind === a.kind) && (a.min_amount === undefined || e.amount >= Number(a.min_amount)) && (a.max_amount === undefined || e.amount <= Number(a.max_amount)) && (!a.not_sorted || bigs.has(e.categoryId)) && (!a.owed || e.fronted?.some((f) => !f.returnedOn)));
       const shown = all.sort(newest).slice(0, Math.min(500, Number(a.limit ?? 50)));
       const spent = sum(all.filter((e) => e.kind === 'expense').map(cost)), got = sum(all.filter((e) => e.kind === 'income').map((e) => e.amount));
       return [`${all.length} entries${shown.length < all.length ? ` (newest ${shown.length} shown)` : ''}, 支出 ${money(spent)}, 收入 ${money(got)}`, ...shown.map((e) => `- ${line(d, e)}`)].join('\n');

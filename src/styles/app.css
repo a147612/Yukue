@@ -337,6 +337,20 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .when-pill:focus-within { outline: 2px solid var(--ink); }
 .amount { display: flex; align-items: baseline; gap: 8px; height: 66px; }
 .amount .sub { font-size: 15px; }
+.amount .pill { align-self: center; }
+.amount.long output, .amount.long input { font-size: 46px; }
+.amount.whole.long output, .amount.whole.long input { font-size: 38px; }
+.whole .pill + .sub { margin-left: auto; white-space: nowrap; }
+.amount.whole output, .amount.whole input { flex: 0 1 auto; width: auto; field-sizing: content; }
+.split-in { display: flex; flex-direction: column; gap: 7px; animation: rise .3s var(--out) backwards; }
+.split-row { display: flex; align-items: center; gap: 6px; }
+.split-row > .field { height: 44px; border-radius: calc(var(--round) * 22px); }
+.split-row > span { flex: 1; padding-right: 6px; text-align: right; font-size: 15px; white-space: nowrap; }
+.split-row > .num, .split-row > b { flex: none; width: 118px; text-align: right; }
+.split-row > b { line-height: 44px; }
+.split-row > .past { color: var(--over); }
+.split-row > .pill { height: 44px; border-radius: calc(var(--round) * 22px); }
+.split-row > .pill.clear { padding: 0 6px; }
 .amount output, .amount input { flex: 1; min-width: 0; width: 100%; padding: 0; border: 0; background: transparent; text-align: right; font-size: 60px; line-height: 66px; font-weight: var(--num-weight); letter-spacing: var(--num-track); outline: none; }
 .amount output span { display: inline-block; transform-origin: right bottom; animation: tap-in .2s var(--out) backwards; }
 .amount .empty { color: var(--sub); }
@@ -448,7 +462,7 @@ input::placeholder { color: var(--sub); opacity: 1; }
 /* ---- one line at the bottom ---- */
 .toast-slot { position: fixed; z-index: 9; inset: auto 16px calc(var(--bottom) * .6 + 92px); display: flex; justify-content: center; pointer-events: none; }
 .toast { display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 4px 20px; border-radius: calc(var(--round) * 24px); background: var(--key); color: var(--inverse); font-size: 15px; pointer-events: auto; animation: toast-in .5s var(--out) backwards; }
-.toast button { height: 38px; margin-right: -8px; padding: 0 12px; border-radius: calc(var(--round) * 19px); background: color-mix(in srgb, currentColor 16%, transparent); }
+.toast button { flex: none; height: 38px; margin-right: -8px; padding: 0 12px; border-radius: calc(var(--round) * 19px); background: color-mix(in srgb, currentColor 16%, transparent); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(18px) scale(.94); } }
 
 /* ---- computer ---- */

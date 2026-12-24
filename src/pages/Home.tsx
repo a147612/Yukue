@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { summarize } from '../core/budget.ts';
 import { addDays, addMonths, dayIn, daysBetween, daysInMonth, monthOf, weekday } from '../core/dates.ts';
-import { cost, sum } from '../core/money.ts';
+import { cost, owedBy, sum } from '../core/money.ts';
 import { maybeSame } from '../core/notice.ts';
 import { placer } from '../core/owner.ts';
 import { due, entryFor, upcoming, type Due } from '../core/recurring.ts';
@@ -29,13 +29,13 @@ export function Home() {
   if (desk) {
     return (
       <div className="cols-3">
-        <div className="col">{hero}<Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} />{planned && <Split s={s} />}<Soon book={book} now={now} /></div>
+        <div className="col">{hero}<Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} />{planned && <Split s={s} />}<Owing book={book} /><Soon book={book} now={now} /></div>
         <Calendar book={book} now={now} perDay={s.daily / daysInMonth(s.month)} />
         <Panel title="記一筆" className="form-panel"><EntryForm /></Panel>
       </div>
     );
   }
-  return <div className="col">{hero}<Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} /><Calendar book={book} now={now} perDay={s.daily / daysInMonth(s.month)} /><Soon book={book} now={now} /></div>;
+  return <div className="col">{hero}<Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} /><Calendar book={book} now={now} perDay={s.daily / daysInMonth(s.month)} /><Owing book={book} /><Soon book={book} now={now} /></div>;
 }
 
 /** 先做這幾件事: what a new book still needs before 「還能花」 means anything. */
@@ -214,6 +214,14 @@ const Legend = ({ s, marks }: { s: [number, number, number]; marks: string[] }) 
       <span key={k}><svg viewBox="-1 -1 26 26" aria-hidden="true"><path d={marks[k]} className={k ? 'mark' : 'mark none'} /></svg>{t}</span>)}
   </div>
 );
+
+/** 還沒還的, once something was paid for others. */
+function Owing({ book }: { book: Book }) {
+  const open = useMemo(() => owedBy(book.entries), [book.entries]);
+  if (!open.length) return null;
+  const who = open.map((x) => x.person).filter(Boolean), more = who.length > 3 ? `等 ${who.length} 人` : '';
+  return <Panel><LinkRow href="/owed" icon={<span className="chip"><Icon name="people" size={19} /></span>} name="幫別人墊，還沒還的" note={who.length ? who.slice(0, 3).join('、') + more : undefined} value={yuan(sum(open.map((x) => x.total)))} /></Panel>;
+}
 
 /** 接下來會扣: what is planned for the next three weeks. */
 function Soon({ book, now }: { book: Book; now: Day }) {

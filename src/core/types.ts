@@ -48,6 +48,15 @@ export interface Payment extends Base {
 
 export type EntrySource = 'manual' | 'import' | 'recurring' | 'notice' | 'claude';
 
+/** 幫別人墊: a part of a payment that someone else is to pay back. */
+export interface Fronted {
+  amount: number;
+  /** Who. Absent: not said. */
+  person?: string;
+  /** The day it came back. That is no income. */
+  returnedOn?: Day;
+}
+
 export interface Entry extends Base {
   kind: 'expense' | 'income';
   date: Day;
@@ -59,6 +68,8 @@ export interface Entry extends Base {
   fee?: number;
   /** 公司補助: what the card was charged besides, and someone else pays. It is not in the amount, but the fee is taken on it too. */
   covered?: number;
+  /** 幫別人墊: paid along with it for others. Like `covered`, not in the amount, and the fee on it is mine. */
+  fronted?: Fronted[];
   /** A small category, or a big one when it is not sorted further. */
   categoryId: string;
   /** null: not known, as in every record from the old app. */

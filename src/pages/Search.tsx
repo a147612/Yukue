@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { fold } from '../core/text.ts';
-import { cost, sum } from '../core/money.ts';
+import { cost, paidOut, sum } from '../core/money.ts';
 import { useBook } from '../data/store.ts';
 import { dayNear, newestFirst, whole, yuan } from '../ui/format.ts';
 import { useToday } from '../ui/hooks.ts';
@@ -16,7 +16,7 @@ export function Search() {
     if (!want.length) return [];
     return book.entries.filter((e) => {
       if (e.deleted) return false;
-      const c = cats.get(e.categoryId), all = fold([e.note, c?.name, cats.get(c?.parentId ?? '')?.name, e.amount, e.date].join('|'));
+      const c = cats.get(e.categoryId), all = fold([e.note, c?.name, cats.get(c?.parentId ?? '')?.name, e.amount, paidOut(e), e.date, ...(e.fronted ?? []).map((f) => f.person)].join('|'));
       return want.every((w) => all.includes(w));
     }).sort(newestFirst);
   }, [book.entries, cats, text]);

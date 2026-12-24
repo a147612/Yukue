@@ -108,6 +108,30 @@ describe('MCP', () => {
     expect(await change({ covered: 'null' })).toContain('233 (含國外手續費 3)');
     expect((await tool('save_recurring', { id, foreign_fee: null, covered: 2000 })).bad).toBe(true);
   });
+  it('keeps what was paid for others apart, with the fee on all of it', async () => {
+    const added = await tool('add_entries', { entries: [{ name: '海邊晚餐', amount: 1000, payment: '星海卡', foreign_fee: true, fronted: [{ amount: 1500, person: '小明' }, { amount: 500 }] }] });
+    expect(added.text).toContain('1,045 海邊晚餐');
+    expect(added.text).toContain('幫別人墊 小明 1,500、沒寫是誰 500，不在金額裡');
+    const id = /id (\S+)/.exec(added.text)![1], change = (x: object) => tool('update_entries', { changes: [{ id, ...x }] });
+    expect((await tool('overview')).text).toContain('小明 1,500, 沒寫是誰 500');
+    expect((await tool('list_entries', { owed: true })).text).toContain('1 entries');
+    // A fee set by hand stays when a part comes back, and is worked out again when the sum changes.
+    await change({ foreign_fee: 44, amount: 1044 });
+    await change({ fronted: [{ amount: 1500, person: '小明', returned_on: '2026-12-23' }, { amount: 500, returned_on: '2026-12-23' }] });
+    expect(get(id)).toMatchObject({ amount: 1044, fee: 44, fronted: [{ amount: 1500, person: '小明', returnedOn: '2026-12-23' }, { amount: 500, returnedOn: '2026-12-23' }] });
+    expect((await tool('list_entries', { owed: true })).text).toContain('0 entries');
+    // From a client with an old list of tools.
+    await change({ fronted: '[{"amount": 1000}]' });
+    expect(get(id)).toMatchObject({ amount: 1030, fee: 30, fronted: [{ amount: 1000 }] });
+    await change({ payment: '現金' });
+    expect(get(id)).toMatchObject({ amount: 1000, fronted: [{ amount: 1000 }] });
+    await change({ fronted: null });
+    expect(get(id)).toMatchObject({ amount: 1000 });
+    expect(get(id)).not.toHaveProperty('fronted');
+    expect((await change({ fronted: 'x' })).bad).toBe(true);
+    expect((await tool('add_entries', { entries: [{ name: '薪水', kind: 'income', amount: 10, fronted: [{ amount: 1 }] }] })).bad).toBe(true);
+    await tool('delete_entries', { ids: [id] });
+  });
   it('goes by the rate of the card, also for a recurring item', async () => {
     await tool('save_payment', { payment: '星海卡', foreign_fee_rate: 2 });
     expect((await tool('get_setup')).text).toContain('國外手續費 2%');

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { likelyAbroad } from '../core/abroad.ts';
 import { bucketsOf, categoryFor, learned, relevant } from '../core/categories.ts';
 import { today } from '../core/dates.ts';
+import { frontedIn } from '../core/money.ts';
 import { byHand } from '../core/owner.ts';
 import { entryFor, type Due } from '../core/recurring.ts';
 import { suggest } from '../core/suggest.ts';
@@ -11,15 +12,18 @@ import { getBook, newId, save, stamp, useBook } from '../data/store.ts';
 import { Icon, Tick } from '../ui/Icons.tsx';
 import { clock, dayNear, yuan } from '../ui/format.ts';
 import { calm } from '../ui/hooks.ts';
-import { cleanMoney, cx, group, MoneyInput, Seg, SureButton } from '../ui/parts.tsx';
+import { cleanMoney, cx, group, money, MoneyInput, Seg, SureButton } from '../ui/parts.tsx';
 import { CategoryPicker, livePayments, Tinted } from '../ui/pickers.tsx';
 import { say } from '../ui/toast.ts';
 import { costOf, farFrom, NEAR, PayRow, type Far } from './Abroad.tsx';
+import { ForOthers, frontedFrom, partsFrom, type Part } from './ForOthers.tsx';
 
 interface Draft extends Far {
   kind: Entry['kind'];
-  /** As typed: without the fee for paying abroad, unless `inside` says so. */
+  /** As typed: without the fee for paying abroad, unless `inside` says so, and with what was paid for others. */
   amount: string;
+  /** 幫別人墊. Empty: all of it was mine. */
+  others: Part[];
   note: string;
   categoryId: string | null;
   /** The category was picked by hand, so a name no longer changes it. */
@@ -37,12 +41,12 @@ const lastPayment = (): string | null => {
   return (ps.find((p) => p.id === last) ?? ps[0])?.id ?? null;
 };
 const blank = (date: Day = today()): Draft =>
-  ({ ...NEAR, kind: 'expense', amount: '', note: '', categoryId: null, picked: false, paymentId: lastPayment(), date, time: clock(), timed: false });
+  ({ ...NEAR, kind: 'expense', amount: '', others: [], note: '', categoryId: null, picked: false, paymentId: lastPayment(), date, time: clock(), timed: false });
 const from = (e: Entry): Draft => ({
-  ...farFrom(e), kind: e.kind, note: e.note, categoryId: e.categoryId, picked: true, paymentId: e.paymentId, date: e.date,
+  ...farFrom(e), others: partsFrom(e), kind: e.kind, note: e.note, categoryId: e.categoryId, picked: true, paymentId: e.paymentId, date: e.date,
   time: e.time ?? '', timed: !!e.time,
   // A notification that named only 日幣: the price in 台幣 is still to be typed.
-  ...(!e.amount && e.foreign && { abroad: true }),
+  ...(!e.amount && e.foreign && !e.fronted && { abroad: true }),
 });
 
 /** 記一筆. The same form writes a new entry, changes one, and looks over a planned one. */
@@ -58,7 +62,8 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
   const onTrip = d.categoryId?.startsWith('trip') ?? false;
   const payment = expense ? book.payments.find((p) => p.id === d.paymentId) : undefined;
   const likely = useMemo(() => likelyAbroad(book, d), [book, d]);
-  const cost = costOf(d.amount, d, payment, likely), { amount } = cost;
+  const split = expense && d.others.length > 0, fronted = split ? frontedFrom(d.others) : [], others = frontedIn({ fronted });
+  const cost = costOf(d.amount, d, payment, likely, others), { amount } = cost;
 
   const ideas = useMemo(() => {
     if (!expense || (entry && fold(d.note) === fold(entry.note)) || due) return [];
@@ -78,7 +83,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
   const type = (amount: string) => set({ amount, fee: null });
   const press = (k: string) => type(k === '⌫' ? d.amount.slice(0, -1) : cleanMoney(d.amount + k));
 
-  const missing = amount <= 0 ? '輸入金額' : !d.categoryId ? '選一個分類' : null;
+  const missing = money(d.amount) <= 0 ? '輸入金額' : others > money(d.amount) ? '墊的比整筆還多' : !d.categoryId ? '選一個分類' : null;
 
   const submit = () => {
     if (missing || busy.current) return;
@@ -90,6 +95,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
     if (time) rec.time = time; else delete rec.time;
     if (cost.fee !== undefined) rec.fee = cost.fee; else delete rec.fee;
     if (cost.covered) rec.covered = cost.covered; else delete rec.covered;
+    if (fronted.length) rec.fronted = fronted; else delete rec.fronted;
     delete rec.check;
     // A bucket set for the old category would hold the entry in the wrong place.
     if (entry?.bucket && !entry.recurringId && entry.categoryId !== rec.categoryId) delete rec.bucket;
@@ -102,7 +108,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
       setSaved(false);
       busy.current = false;
       if (!onDone) setD(blank());
-      say(`${entry ? '改好了' : '記下了'}，${name} ${yuan(rec.amount)} 元`, undo);
+      say(`${entry ? '改好了' : '記下了'}，${others ? `自己花 ${yuan(rec.amount)} 元，墊 ${yuan(others)} 元` : `${name} ${yuan(rec.amount)} 元`}`, undo);
     }, calm() ? 0 : 420);
   };
 
@@ -121,12 +127,15 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
           <label className="when-pill">{d.timed || d.date === now ? d.time || '時間' : '時間'}<input type="time" aria-label="時間" value={d.time} onChange={(e) => set({ time: e.target.value, timed: !!e.target.value })} /></label>
         </span>
       </div>
-      <div className="amount">
+      <div className={cx('amount', split && 'whole', d.amount.length > 5 && 'long')}>
+        {expense && <button type="button" className="pill" aria-pressed={split} onClick={() => set({ others: split ? [] : [{ person: '', amount: '' }], fee: null })}>幫別人墊</button>}
+        {split && <span className="sub">整筆</span>}
         {keypad
           ? <output aria-label="金額" className={cx(!d.amount && 'empty')}><span key={d.amount}>{group(d.amount) || '0'}</span></output>
           : <MoneyInput label="金額" placeholder="0" value={d.amount} onChange={type} />}
         <span className="sub">元</span>
       </div>
+      {split && <ForOthers whole={money(d.amount)} parts={d.others} saved={!!entry} onChange={(next) => set({ others: next, ...(frontedIn({ fronted: frontedFrom(next) }) !== others && { fee: null }) })} />}
       <input className="field" aria-label={expense ? '花在哪裡' : '從哪裡來'} placeholder={expense ? '花在哪裡？' : '從哪裡來？'} value={d.note} onChange={(e) => rename(e.target.value)} enterKeyHint="done" autoComplete="off" />
       {ideas.length > 0 && (
         <div className="scroll-row ideas" aria-label={d.note ? '記過的' : '最常記的'}>
@@ -147,7 +156,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
       )}
       <div className={cx('entry-end', keypad && 'sticky')}>
         {entry && <SureButton className="save-side" sure="真的刪掉" onSure={remove}>刪掉</SureButton>}
-        <button type="submit" className="save" disabled={!!missing && !saved}>{saved ? <Tick size={26} /> : missing ?? (entry ? (cost.fee ? `改好了，一共 ${yuan(amount)} 元` : '改好了') : amount ? `記下 ${yuan(amount)} 元` : '記下')}</button>
+        <button type="submit" className="save" disabled={!!missing && !saved}>{saved ? <Tick size={26} /> : missing ?? (others ? `${entry ? '改好了' : '記下'}，自己花 ${yuan(amount)} 元` : entry ? (cost.fee ? `改好了，一共 ${yuan(amount)} 元` : '改好了') : amount ? `記下 ${yuan(amount)} 元` : '記下')}</button>
       </div>
       {entry && <EntryFacts entry={entry} />}
     </form>

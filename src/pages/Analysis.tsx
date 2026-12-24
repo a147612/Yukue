@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { byPayment, compare, compareYears, fixedCosts, often, sameDays, shares, spentByMonth, type MonthSpent, type Period, type Share } from '../core/analyse.ts';
+import { byPayment, compare, compareYears, fixedCosts, frontedOver, often, sameDays, shares, spentByMonth, type MonthSpent, type Period, type Share } from '../core/analyse.ts';
 import { addMonths, monthOf } from '../core/dates.ts';
 import { dueIn, numberIn } from '../core/instalments.ts';
 import { sum } from '../core/money.ts';
@@ -45,7 +45,7 @@ export function Analysis() {
   const kinds = year ? <Piles months={months} here={here} onPick={(x) => { setM(x); setBy('month'); }} /> : <Heap x={months[0]} name={current ? '這個月' : at.name} />;
   const where = <Where key={p} book={book} at={at} />;
   const fixed = year ? <FixedYear book={book} at={at} /> : <Fixed book={book} m={m} />;
-  const rest = <><Often book={book} at={at} /><Paid book={book} at={at} /></>;
+  const rest = <><Often book={book} at={at} /><Paid book={book} at={at} /><ForOthers book={book} at={at} /></>;
   const versus = <Versus book={book} at={at} />;
   return desk
     ? <div className="cols-3 even"><div className="col">{hero}{kinds}{fixed}</div><div className="col">{where}</div><div className="col">{versus}{rest}</div></div>
@@ -251,6 +251,12 @@ function Often({ book, at: { p } }: { book: Book; at: View }) {
       {list.map((x) => <div key={x.note} className="row"><Chip cat={cats.get(x.categoryId)} /><span className="row-main"><span>{x.note}</span><span className="sub">{x.count} 次，一次大約 {whole(x.total / x.count)}</span></span><span className="row-value">{whole(x.total)}</span></div>)}
     </Panel>
   );
+}
+
+function ForOthers({ book, at: { p } }: { book: Book; at: View }) {
+  const x = frontedOver(book, p);
+  if (!x.count) return null;
+  return <Panel><LinkRow href="/owed" icon={<span className="chip"><Icon name="people" size={19} /></span>} name="幫別人墊" note={`${x.count} 筆，沒有算進上面的花費`} value={whole(x.total)} /></Panel>;
 }
 
 function Paid({ book, at: { p } }: { book: Book; at: View }) {

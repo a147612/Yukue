@@ -1,3 +1,4 @@
+import { price } from './abroad.ts';
 import { learned } from './categories.ts';
 import { daysBetween } from './dates.ts';
 import { fold } from './text.ts';
@@ -14,6 +15,9 @@ export interface Suggestion {
   /** Times recorded. */
   count: number;
 }
+
+/** My own part, to offer again. When some of it was for others the fee was not on this alone, and is worked out anew. */
+const mine = (e: Entry) => (e.fronted?.length ? price(e) : e.amount);
 
 /** The value seen most, the later one on a tie. */
 function usual<T>(newestFirst: T[]): T {
@@ -37,6 +41,8 @@ export function suggest(entries: Entry[], text: string, now: Day, limit = 6): Su
     if (e.deleted || e.kind !== 'expense' || e.source === 'recurring' || !e.note.trim()) continue;
     const name = fold(e.note);
     if (want && !name.includes(want)) continue;
+    // All of it was for others: nothing to offer.
+    if (!want && !mine(e)) continue;
     const age = Math.max(0, daysBetween(e.date, now));
     let score = 0.5 ** (age / 120);
     if (want && name.startsWith(want)) score *= 3;
@@ -51,7 +57,7 @@ export function suggest(entries: Entry[], text: string, now: Day, limit = 6): Su
     .map(({ list }) => {
       const recent = list.sort((a, b) => (b.date + (b.time ?? '')).localeCompare(a.date + (a.time ?? ''))).slice(0, 10);
       const paid = recent.filter((e) => e.paymentId !== null).map((e) => e.paymentId);
-      const amount = usual(recent.map((e) => e.amount)), { fee, covered } = recent.find((e) => e.amount === amount)!;
+      const own = recent.filter((e) => mine(e)), amount = own.length ? usual(own.map(mine)) : 0, like = own.find((e) => mine(e) === amount), { fee, covered }: Partial<Entry> = like?.fronted?.length ? {} : like ?? {};
       return {
         note: recent[0].note.trim(),
         amount,

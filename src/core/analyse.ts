@@ -1,6 +1,6 @@
 import { bigOf } from './categories.ts';
 import { addMonths, dayIn, dayOf, monthOf } from './dates.ts';
-import { cost, sum } from './money.ts';
+import { cost, frontedIn, paidOut, sum } from './money.ts';
 import { billOf, placer, stillDue } from './owner.ts';
 import { fold } from './text.ts';
 import type { Book, Bucket, Day, Entry, Month } from './types.ts';
@@ -135,11 +135,17 @@ export interface Often { note: string; categoryId: string; count: number; total:
 
 /** 最常花的: names written down more than once in a month or a year, most often first. */
 export function often(b: Book, p: Period, limit = 5): Often[] {
-  return [...Map.groupBy(spentIn(b, p).filter((e) => e.note.trim() && e.source !== 'recurring'), (e) => fold(e.note)).values()]
+  return [...Map.groupBy(spentIn(b, p).filter((e) => e.note.trim() && e.source !== 'recurring' && e.amount), (e) => fold(e.note)).values()]
     .map((xs) => ({ note: xs[0].note.trim(), categoryId: xs.at(-1)!.categoryId, count: xs.length, total: sum(xs.map(cost)) }))
     .filter((x) => x.count > 1)
     .sort((x, y) => y.count - x.count || y.total - x.total)
     .slice(0, limit);
+}
+
+/** 幫別人墊 in a month or a year: how much, and in how many payments. None of it is in the spending. */
+export function frontedOver(b: Book, p: Period): { total: number; count: number } {
+  const list = spentIn(b, p).filter((e) => e.fronted?.length);
+  return { total: sum(list.map(frontedIn)), count: list.length };
 }
 
 /** What went through each way to pay in a month or a year. null: not known. */
@@ -160,6 +166,6 @@ export function statement(b: Book, cardId: string, m: Month, day: number): { lis
   const [from, to] = statementDays(m, day);
   const list = spending(b).filter((e) => e.paymentId === cardId && e.date >= from && e.date <= to).sort((x, y) => x.date.localeCompare(y.date) || (x.time ?? '').localeCompare(y.time ?? ''));
   const instalments = b.instalments.filter((i) => !i.deleted && i.paymentId === cardId).map((i) => ({ id: i.id, name: i.name, amount: stillDue(b, i, m) })).filter((i) => i.amount > 0);
-  const extra = instalments.map((i) => i.amount), charge = (e: Entry) => sum([e.amount, e.covered ?? 0]);
-  return { list, instalments, total: sum([...list.map(charge), ...extra]), ticked: sum([...list.filter((e) => e.reconciledOn).map(charge), ...extra]) };
+  const extra = instalments.map((i) => i.amount);
+  return { list, instalments, total: sum([...list.map(paidOut), ...extra]), ticked: sum([...list.filter((e) => e.reconciledOn).map(paidOut), ...extra]) };
 }

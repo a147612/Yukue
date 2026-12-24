@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { owedBy, sum } from '../core/money.ts';
 import { useBook } from '../data/store.ts';
 import { useSync } from '../data/sync.ts';
 import { applyUpdate, checkUpdate, useUpdateReady } from '../data/update.ts';
@@ -7,6 +8,7 @@ import type { UI_PATHS } from '../ui/iconPaths.ts';
 import { LinkRow, Panel, Seg, TopBar } from '../ui/parts.tsx';
 import { HOME_ICONS } from './HomeIcon.tsx';
 import { MARKS } from '../ui/marks.ts';
+import { yuan } from '../ui/format.ts';
 import { LOOKS, setLook, setTheme, useLook, useTheme, type Look } from '../ui/theme.ts';
 import { say } from '../ui/toast.ts';
 import { syncLine } from './Sync.tsx';
@@ -25,6 +27,7 @@ export function Settings() {
   const book = useBook(), theme = useTheme(), look = useLook(), sync = useSync(), ready = useUpdateReady();
   const [looking, setLooking] = useState(false);
   const count = (xs: { deleted?: boolean }[]) => { const n = xs.filter((x) => !x.deleted).length; return n || ''; };
+  const owed = sum(owedBy(book.entries).map((x) => x.total));
   const seek = async () => {
     setLooking(true);
     const found = await checkUpdate().catch(() => null);
@@ -39,6 +42,7 @@ export function Settings() {
           <LinkRow href="/settings/recurring" icon={chip('repeat')} name="固定收支" note="房租、訂閱、薪資、每天的通勤" value={count(book.recurring)} />
           <LinkRow href="/settings/instalments" icon={chip('card')} name="分期付款" value={count(book.instalments)} />
           <LinkRow href="/cards" icon={chip('check')} name="對信用卡帳單" />
+          <LinkRow href="/owed" icon={chip('people')} name="幫別人墊" note={owed ? '還沒還你的' : undefined} value={owed ? yuan(owed) : ''} />
         </Panel>
         <Panel title="整理">
           <LinkRow href="/settings/categories" icon={chip('tag')} name="分類" />

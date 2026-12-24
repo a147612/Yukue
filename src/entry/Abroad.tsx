@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { charged, price, rateOf } from '../core/abroad.ts';
-import type { Payment } from '../core/types.ts';
+import { frontedIn, sum } from '../core/money.ts';
+import type { Fronted, Payment } from '../core/types.ts';
 import { money, MoneyInput } from '../ui/parts.tsx';
 import { livePayments, PayPicker } from '../ui/pickers.tsx';
 
@@ -19,15 +20,15 @@ export const NEAR: Far = { abroad: null, inside: false, fee: null, covered: '' }
 /** An amount with what belongs to paying abroad. */
 interface Cost { amount: number; fee?: number; covered?: number }
 
-/** The amount to show in the field, and the picks, for something that was saved. */
-export const farFrom = (e: Cost): Far & { amount: string } =>
-  ({ amount: e.amount ? String(price(e)) : '', abroad: e.fee !== undefined, inside: false, fee: e.fee === undefined ? null : String(e.fee), covered: e.covered ? String(e.covered) : '' });
+/** The amount to show in the field, and the picks, for something that was saved. With 幫別人墊 the field holds the whole sum. */
+export const farFrom = (e: Cost & { fronted?: Fronted[] }): Far & { amount: string } =>
+  ({ amount: e.amount || e.fronted?.length ? String(sum([price(e), frontedIn(e)])) : '', abroad: e.fee !== undefined, inside: false, fee: e.fee === undefined ? null : String(e.fee), covered: e.covered ? String(e.covered) : '' });
 
-/** The whole sum, and the fee in it when there is one to speak of. */
-export function costOf(typed: string, far: Far, payment: Payment | undefined, likely = false): Cost {
-  const given = far.fee === null ? undefined : money(far.fee);
-  if (payment?.type !== 'card' || !(far.abroad ?? likely) || (!rateOf(payment) && given === undefined)) return { amount: money(typed) };
-  return charged(money(typed), rateOf(payment), far.inside, given, money(far.covered));
+/** What it cost me, and the fee in it when there is one to speak of. `others`: how much of the sum typed was for someone else. */
+export function costOf(typed: string, far: Far, payment: Payment | undefined, likely = false, others = 0): Cost {
+  const given = far.fee === null ? undefined : money(far.fee), mine = sum([money(typed), -others]), covered = money(far.covered);
+  if (payment?.type !== 'card' || !(far.abroad ?? likely) || (!rateOf(payment) && given === undefined)) return { amount: mine };
+  return { ...charged(mine, rateOf(payment), far.inside, given, sum([covered, others])), ...(covered > 0 && { covered }) };
 }
 
 /** How it was paid, and for a card whether abroad: that adds the bank's fee, or marks how much of the amount it was. */

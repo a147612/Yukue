@@ -1,8 +1,8 @@
-import { charged, likelyAbroad, rateOf } from '../core/abroad.ts';
+import { charged, likelyAbroad, price, rateOf } from '../core/abroad.ts';
 import { isOver, summarize } from '../core/budget.ts';
 import { categoryFor, relevant } from '../core/categories.ts';
 import { dayIn, daysBetween, monthOf } from '../core/dates.ts';
-import { cost, sum } from '../core/money.ts';
+import { cost, frontedIn, sum } from '../core/money.ts';
 import { byHand, placer } from '../core/owner.ts';
 import { cardNamed, cardsOf, readNotice, samePayment } from '../core/notice.ts';
 import { readQuick } from '../core/quick.ts';
@@ -51,7 +51,7 @@ export async function fromNotice(d: Desk, input: { app?: string; title?: string;
   const twin = samePayment(e, d.book.entries);
   if (twin) {
     // The second message may know the shop, or which card was charged.
-    const better = { ...twin, ...(!twin.note && shop && { note: shop, categoryId: e.categoryId }), ...((named || !twin.paymentId) && paymentId && { paymentId }), ...(twin.check && twin.fee === undefined && e.fee !== undefined && { amount: e.amount, fee: e.fee }) };
+    const better = { ...twin, ...(!twin.note && shop && { note: shop, categoryId: e.categoryId }), ...((named || !twin.paymentId) && paymentId && { paymentId }), ...(twin.check && twin.fee === undefined && e.fee !== undefined && charged(price(twin), rate, false, undefined, sum([twin.covered ?? 0, frontedIn(twin)]))) };
     if (!twin.deleted && JSON.stringify(better) !== JSON.stringify(twin)) await d.save(`補上通知 ${twin.amount} 元`, [{ kind: 'entry', rec: better }]);
     return { saved: false, text: '這筆剛剛記過了' };
   }

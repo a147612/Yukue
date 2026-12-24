@@ -3,6 +3,7 @@ import { charged, feeOn, feeWithin, likelyAbroad, onCard, price, rateOf } from '
 import { statement } from './analyse.ts';
 import { starterCategories } from './categories.ts';
 import { entry, item } from './fixtures.ts';
+import { frontedIn, paidOut } from './money.ts';
 import { entryFor } from './recurring.ts';
 import { emptyBook } from './rows.ts';
 import { suggest } from './suggest.ts';
@@ -24,8 +25,8 @@ describe('國外交易手續費', () => {
   });
   it('is taken on what someone else pays too, and is all mine', () => {
     const mine = { amount: 253, fee: 33, covered: 2000 };
-    expect(charged(220, 1.5, false, undefined, 2000)).toEqual(mine);
-    expect(charged(253, 1.5, true, undefined, 2000)).toEqual(mine);
+    expect(charged(220, 1.5, false, undefined, 2000)).toEqual({ amount: 253, fee: 33 });
+    expect(charged(253, 1.5, true, undefined, 2000)).toEqual({ amount: 253, fee: 33 });
     expect([price(mine), onCard(mine)]).toEqual([220, 2220]);
     const plan = item({ id: 's', name: '月費', ...mine, rule: { every: 'month', interval: 1, day: 5 } });
     expect(entryFor({ item: plan, date: '2026-12-05' }, 1)).toMatchObject(mine);
@@ -33,6 +34,15 @@ describe('國外交易手續費', () => {
   it('shows on the statement as the bank does', () => {
     const list = [entry('2026-12-05', 253, { fee: 33, covered: 2000, paymentId: 'card', reconciledOn: '2026-12-23' }), entry('2026-12-06', 100, { paymentId: 'card' })];
     expect(statement({ ...emptyBook(), entries: list }, 'card', '2026-12', 15)).toMatchObject({ total: 2353, ticked: 2253 });
+  });
+  it('is all mine too when part of it was for others, even all of it', () => {
+    // 3,000 at the shop, 2,000 of it for someone else.
+    expect(charged(1000, 1.5, false, undefined, 2000)).toEqual({ amount: 1045, fee: 45 });
+    expect(charged(1045, 1.5, true, undefined, 2000)).toEqual({ amount: 1045, fee: 45 });
+    expect(charged(0, 1.5, false, undefined, 3000)).toEqual({ amount: 45, fee: 45 });
+    const e = entry('2026-12-05', 1045, { fee: 45, fronted: [{ amount: 1500, person: '小明' }, { amount: 500 }], paymentId: 'card' });
+    expect([price(e), onCard(e), paidOut(e), frontedIn(e)]).toEqual([1000, 3000, 3045, 2000]);
+    expect(statement({ ...emptyBook(), entries: [e] }, 'card', '2026-12', 15).total).toBe(3045);
   });
   it('gives the same two parts both ways, for every sum and rate', () => {
     const wrong: unknown[] = [];
