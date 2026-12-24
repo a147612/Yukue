@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
 import { today } from '../core/dates.ts';
 import type { Day } from '../core/types.ts';
 
@@ -42,4 +42,11 @@ export function useGlide(to: number, ms = 1100): number {
     return () => cancelAnimationFrame(frame);
   }, [to, ms]);
   return at;
+}
+
+export type Near<T> = (id: T) => { onPointerEnter: (e: PointerEvent) => void; onPointerLeave: () => void };
+/** Which mark of a chart the mouse is over, to tell its number. A finger has a tap for that. */
+export function useNear<T>(): [T | null, Near<T>] {
+  const [near, set] = useState<T | null>(null);
+  return [near, (id) => ({ onPointerEnter: (e) => { if (e.pointerType === 'mouse') set(id); }, onPointerLeave: () => set((x) => (x === id ? null : x)) })];
 }

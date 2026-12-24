@@ -83,6 +83,7 @@ i { font-style: normal; }
 .roll-d > span { position: absolute; left: -.5em; right: -.5em; top: 0; text-align: center; color: var(--ink); transform: translateY(calc(var(--d) * -10%)); transition: transform .9s var(--out); }
 .roll-d i { display: block; height: 1.1em; line-height: 1.1em; }
 @starting-style { .roll-d > span { transform: translateY(0); } }
+.ring .roll-d > span { transition-duration: .35s; transition-delay: 0s !important; }
 
 .hero-num, .hero-side b, .hero-side .roll, .big-line, .amount output, .amount input, .keys button { font-family: var(--num-font); }
 .hero { display: flex; flex-direction: column; gap: 10px; padding: 0 8px; }
@@ -198,7 +199,7 @@ i { font-style: normal; }
 
 /* ---- waiting for a yes ---- */
 .pending { display: flex; flex-direction: column; gap: 8px; }
-.ask { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: calc(var(--round) * 30px); background: var(--panel); box-shadow: var(--panel-edge); animation: rise .5s var(--out) backwards; transition: opacity .3s .16s, transform .4s .1s var(--spring); }
+.ask { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: calc(var(--round) * 30px); background: var(--panel); box-shadow: var(--panel-edge); animation: rise .5s var(--out) backwards; transition: opacity .3s .16s, transform .4s .1s var(--spring), --lit .18s; }
 .ask-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
 .ask:has(.ask-where) { flex-wrap: wrap; }
 .ask-where { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 4px 4px 6px 0; }
@@ -300,6 +301,8 @@ i { font-style: normal; }
 .ring > svg path { fill: none; cursor: pointer; transition: opacity .3s, stroke-width .45s var(--pop); }
 .ring.one > svg path:not(.on) { opacity: .26; }
 .ring > svg path.on { stroke-width: 20.5; }
+.ring > svg path.near:not(.on) { stroke-width: 19.5; }
+.ring.one > svg path.near:not(.on) { opacity: .6; }
 .ring-in { fill: none; stroke: #fff; stroke-width: 24; stroke-dasharray: 1 1; transform: rotate(-90deg); transform-origin: 50px 50px; animation: ring-in 1s var(--out) backwards; }
 @keyframes ring-in { from { stroke-dashoffset: 1; } }
 .ring-icon { position: absolute; display: flex; translate: -50% -50%; color: var(--on-hue); pointer-events: none; transition: color .3s; animation: fade .4s .5s backwards; }
@@ -512,11 +515,39 @@ input::placeholder { color: var(--sub); opacity: 1; }
   .day svg { width: 32px; height: 32px; }
   .toast-slot { bottom: 32px; }
 }
-@media (hover: hover) {
+/* ---- a mouse ----
+ * What can be clicked takes on a shade under the mouse, and stays where it is. --lit lies over whatever colour a thing has already.
+ * A finger leaves no hover behind: it has no hover. */
+@property --lit { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@media (hover: hover) and (pointer: fine) {
+  #root :is(.pill, .round, .plus, .save, .save-side, .add-row, .add-here, .when-pill, .field, .line input, .line select, .abroad-fee input, .seg button, .tabs a, .trip, .day, .piles button, .ring-key button, .toast button, .switch i) {
+    background-image: linear-gradient(var(--lit), var(--lit)); transition: --lit .18s, background-color .25s, color .25s, box-shadow .25s, scale .25s var(--out), opacity .2s;
+  }
+  .ask { background-image: linear-gradient(var(--lit), var(--lit)); }
+  :is(.pill, .round, .save-side, .add-row, .add-here, .when-pill, .field, .line input, .line select, .abroad-fee input, .trip, .day, .piles button, .ring-key button):hover:not(:disabled),
+  .ring-key .near, .seg button:not([aria-pressed='true']):hover, .tabs a:not([aria-current]):hover, .switch:hover i, .ask:has(> .ask-body:hover) { --lit: var(--near); }
+  .pill[aria-pressed='true']:hover:not(:disabled), .weekdays .round[aria-pressed='true']:hover, .tickable.ticked .round:hover, .round.ink:hover:not(:disabled), .plus:hover, .save:hover:not(:disabled), .toast button:hover, .switch[aria-checked='true']:hover i { --lit: var(--near-key); }
+  :is(.seg button, .tabs a):hover, :is(.add-here, .pill.clear):hover, .cat-grid button:hover, .piles button:hover:not(:disabled), .looks button:hover, .home-icons button:hover { color: var(--ink); }
+  a.sub:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  .seg-dark button[aria-pressed='true']:hover { color: var(--inverse); }
+  .seg button { border-radius: calc(var(--round) * 19px); }
+  .tabs a { border-radius: calc(var(--round) * 27px); }
+  .day { border-radius: calc(var(--round) * 18px); }
+  .piles button { border-radius: calc(var(--round) * 12px); }
+  .day:hover svg { scale: 1.12; }
+  .keys button:hover:not(:active) { background: color-mix(in srgb, var(--ink) 7%, var(--field)); }
+
+  /* Rows have no edges of their own, so the shade reaches a little beyond them. */
+  :is(a, button):is(.row, .entry, .use, .line-name), .row:has(> button.row-main) { position: relative; isolation: isolate; }
+  :is(a, button):is(.row, .entry, .use, .line-name)::before, .row:has(> button.row-main)::before {
+    content: ''; position: absolute; z-index: -1; inset: 0 -10px; border-radius: calc(var(--round) * 18px); background: var(--near); opacity: 0; transition: opacity .18s;
+  }
+  :is(a, button):is(.row, .entry, .use, .line-name):hover:not(:disabled)::before, .row:has(> button.row-main:hover)::before { opacity: 1; }
   .row.link > .icon { transition: color .2s; }
   .row.link:hover > .icon:last-child { color: var(--ink); }
-  .day:hover svg { scale: 1.12; }
-  .pill:not([aria-pressed='true']):hover, .round:not([aria-pressed='true'], .ink):hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .chip, .cat-blob { transition: background-color .18s, color .2s; }
+  :is(a, button):is(.row, .use, .line-name):hover > .chip, .ask-body:hover > .chip, .ring-key :is(button:hover, .near) > .chip, .cat-grid button:hover .cat-blob { --tint: var(--tint-near); }
+  .looks button:not([aria-pressed='true']):hover .look, .home-icons button:not([aria-pressed='true']):hover img { outline: 2px solid var(--hole); outline-offset: 1px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::backdrop { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; }

@@ -3,6 +3,7 @@
  * They work on the whole page (<html data-look>) and on one element, so the settings can show all of them side by side.
  *   --ink text   --key what stands out: marks, bars, buttons   --inverse text on --key   --on-hue icon on a category's colour
  *   --over what went past its limit, and nothing else   --on-over text on it
+ *   --near what lies over something under the mouse, and --near-key the same over --key
  */
 /* The numbers of 活字: only loaded where that look is shown. */
 @font-face {
@@ -21,13 +22,14 @@
 [data-look] {
   --round: 1; --num-font: 'Outfit Variable', var(--han); --num-weight: 300; --num-small: 400; --num-track: -.035em; --panel-edge: none; --inset: var(--ground);
   --sheet: color-mix(in srgb, var(--panel) 95%, transparent); --save-off: var(--track); --on-hue: #FFFFFF; --knob: #FFFFFF; --switch-off: var(--hole); --on-over: #FFFFFF;
-  --glass-edge: rgba(255, 255, 255, .55); --dim: rgba(23, 25, 27, .24); --tint: 11%;
+  --glass-edge: rgba(255, 255, 255, .55); --dim: rgba(23, 25, 27, .24); --tint: 11%; --tint-near: 21%;
+  --near: color-mix(in srgb, var(--ink) 6%, transparent); --near-key: color-mix(in srgb, var(--inverse) 20%, transparent);
   --c-food: #C24E16; --c-learn: #7C6200; --c-move: #1B66B8; --c-health: #C32B2B; --c-goods: #1B7F57; --c-gear: #4A5D75; --c-wear: #B02F8C; --c-gift: #C93A60;
   --c-fun: #6A48C8; --c-trip: #0C7C93; --c-home: #3F51B5; --c-bill: #8A5830; --c-subs: #8B3FB0; --c-other: #646C76; --c-salary: #1B7F57; --c-bonus: #C24E16;
   --c-aid: #C93A60; --c-prize: #6A48C8; --c-in: #4A5D75; --c-invest: #0C7C93; --c-stash: #C93A60;
 }
 [data-theme='dark'][data-look], [data-theme='dark'] [data-look] {
-  --on-hue: #121415; --on-over: #1C0C08; --glass-edge: rgba(255, 255, 255, .1); --dim: rgba(0, 0, 0, .5); --tint: 17%;
+  --on-hue: #121415; --on-over: #1C0C08; --glass-edge: rgba(255, 255, 255, .1); --dim: rgba(0, 0, 0, .5); --tint: 17%; --tint-near: 30%; --near: color-mix(in srgb, var(--ink) 9%, transparent);
   --c-food: #F29A66; --c-learn: #D9BC4E; --c-move: #7FB6F2; --c-health: #F48A80; --c-goods: #63CB9D; --c-gear: #A3B5CC; --c-wear: #EE86CF; --c-gift: #F58AA6;
   --c-fun: #AE97F5; --c-trip: #5CC6DA; --c-home: #98A6F5; --c-bill: #D9A878; --c-subs: #CF92EE; --c-other: #AEB6C0; --c-salary: #63CB9D; --c-bonus: #F29A66;
   --c-aid: #F58AA6; --c-prize: #AE97F5; --c-in: #A3B5CC; --c-invest: #5CC6DA; --c-stash: #F58AA6;

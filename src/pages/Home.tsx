@@ -14,7 +14,7 @@ import { EntryRow } from '../entry/EntryRow.tsx';
 import { openEntry } from '../entry/sheet.ts';
 import { Icon, Tick } from '../ui/Icons.tsx';
 import { dayLong, dayName, dayNear, monthLong, newestFirst, WEEK, whole, yuan } from '../ui/format.ts';
-import { calm, useDesk, useToday } from '../ui/hooks.ts';
+import { calm, useDesk, useNear, useToday } from '../ui/hooks.ts';
 import { MARKS, markOf, steps } from '../ui/marks.ts';
 import { useLook } from '../ui/theme.ts';
 import { Chip, cx, LinkRow, money, MoneyInput, Panel } from '../ui/parts.tsx';
@@ -181,13 +181,14 @@ function Calendar({ book, now, perDay }: { book: Book; now: Day; perDay: number 
   const weeks = Array.from({ length: Math.ceil((first + count) / 7) }, (_, w) =>
     Array.from({ length: 7 }, (_, i) => { const n = w * 7 + i - first + 1; return n >= 1 && n <= count ? dayIn(m, n) : null; }));
   const total = sum([...byDay.keys()].map(dailyOf));
+  const [near, over] = useNear<Day>(), told = near && near <= now && monthOf(near) === m ? near : null;
   const turn = (n: number) => { setBack(n < 0); setOpen(null); setM(addMonths(m, n)); };
 
   return (
     <section className="panel cal">
       <header className="panel-head">
         <h2>{monthLong(m, now)}</h2>
-        <span className="sub">日常花了 {whole(total)}</span>
+        <span className="sub">{told && `${+m.slice(5)}/${+told.slice(8)} `}日常花了 {whole(told ? dailyOf(told) : total)}</span>
         <span className="turn">
           <button type="button" className="round clear" aria-label="上個月" onClick={() => turn(-1)}><Icon name="back" size={18} width={1.6} /></button>
           <button type="button" className="round clear" aria-label="下個月" onClick={() => turn(1)}><Icon name="next" size={18} width={1.6} /></button>
@@ -204,7 +205,7 @@ function Calendar({ book, now, perDay }: { book: Book; now: Day; perDay: number 
                   if (!d) return <span key={i} />;
                   const spent = dailyOf(d), k = markOf(spent, s), later = d > now;
                   return (
-                    <button key={i} type="button" className={cx('day', later && 'later', d === now && 'today')} aria-expanded={d === open} aria-label={`${dayName(d)}，花了 ${whole(spent)} 元`} onClick={() => setOpen(d === open ? null : d)}>
+                    <button key={i} type="button" className={cx('day', later && 'later', d === now && 'today')} aria-expanded={d === open} aria-label={`${dayName(d)}，花了 ${whole(spent)} 元`} onClick={() => setOpen(d === open ? null : d)} {...over(d)}>
                       <svg viewBox="-1 -1 26 26" aria-hidden="true"><path key={k} d={marks[k]} className={k ? 'mark' : 'mark none'} style={{ animationDelay: `${(w * 7 + i) * 14}ms` }} /></svg>
                       <span>{+d.slice(8)}</span>
                     </button>

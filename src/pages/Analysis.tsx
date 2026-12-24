@@ -8,7 +8,7 @@ import { inMonth, isOn, monthsCovered } from '../core/recurring.ts';
 import type { Book, Bucket, Category, Day, Month } from '../core/types.ts';
 import { useBook } from '../data/store.ts';
 import { dayName, monthLong, monthName, newestFirst, ruleText, whole, yuan } from '../ui/format.ts';
-import { useDesk, useToday } from '../ui/hooks.ts';
+import { useDesk, useNear, useToday, type Near } from '../ui/hooks.ts';
 import { CategoryIcon, hue, Icon } from '../ui/Icons.tsx';
 import { Bar, Chip, cx, LinkRow, Panel, Roll, Seg, Sheet } from '../ui/parts.tsx';
 import { EntryRow } from '../entry/EntryRow.tsx';
@@ -76,11 +76,12 @@ function Heap({ x, name }: { x: MonthSpent; name: string }) {
 /** A year: its months next to each other. A tap goes to that month. */
 function Piles({ months, here, onPick }: { months: MonthSpent[]; here: Month; onPick: (m: Month) => void }) {
   const unit = unitFor(Math.max(1, ...months.map((x) => x.total)), 30), of = (k: Bucket) => sum(months.map((x) => x[k]));
+  const [near, over] = useNear<Month>(), at = months.find((x) => x.month === near && x.month <= here);
   return (
-    <Panel title="每個月" note={`一格 ${yuan(unit)} 元`}>
+    <Panel title="每個月" note={at ? `${monthName(at.month)} ${whole(at.total)} 元` : `一格 ${yuan(unit)} 元`}>
       <div className="piles">
         {months.map((x, i) => (
-          <button key={x.month} type="button" className={cx(x.month === here && 'here')} disabled={x.month > here} aria-label={`看 ${monthName(x.month)}，${whole(x.total)} 元`} onClick={() => onPick(x.month)}>
+          <button key={x.month} type="button" className={cx(x.month === here && 'here')} disabled={x.month > here} aria-label={`看 ${monthName(x.month)}，${whole(x.total)} 元`} onClick={() => onPick(x.month)} {...over(x.month)}>
             <span className="pile" style={{ '--i': i } as CSSProperties}>{circles(x, unit).map((k, n) => <i key={n} className={`o-${k}`} />)}</span>
             <span>{+x.month.slice(5)}</span>
           </button>
@@ -98,7 +99,7 @@ const onRing = (at: number, r: number) => [50 + r * Math.sin(at * 2 * Math.PI), 
 const RING = 39.5, THICK = 17;
 
 /** A month or a year as a ring: each category its share, with its icon where there is room. The list below holds the same as buttons. */
-function Ring({ all, picked, cats, onPick, children }: { all: Share[]; picked: string | null; cats: Map<string, Category>; onPick: (id: string) => void; children: ReactNode }) {
+function Ring({ all, picked, near, over, cats, onPick, children }: { all: Share[]; picked: string | null; near: string | null; over: Near<string>; cats: Map<string, Category>; onPick: (id: string) => void; children: ReactNode }) {
   const gap = all.length > 1 ? 0.8 / (2 * Math.PI * RING) : 0;
   let from = 0;
   const parts = all.map((x) => { const a = from; from += x.share; return { ...x, a: a + gap / 2, b: Math.max(a + gap / 2 + 0.002, from - gap / 2) }; });
@@ -109,7 +110,7 @@ function Ring({ all, picked, cats, onPick, children }: { all: Share[]; picked: s
         <g mask="url(#ring-in)">
           {parts.map((x) => {
             const [x1, y1] = onRing(x.a, RING), [x2, y2] = onRing(Math.min(x.b, x.a + 0.9999), RING), cat = cats.get(x.id);
-            return <path key={x.id} d={`M${x1} ${y1}A${RING} ${RING} 0 ${x.b - x.a > 0.5 ? 1 : 0} 1 ${x2} ${y2}`} className={cx(x.id === picked && 'on')} style={{ stroke: hue(cat) }} strokeWidth={THICK} onClick={() => onPick(x.id)} />;
+            return <path key={x.id} d={`M${x1} ${y1}A${RING} ${RING} 0 ${x.b - x.a > 0.5 ? 1 : 0} 1 ${x2} ${y2}`} className={cx(x.id === picked && 'on', x.id === near && 'near')} style={{ stroke: hue(cat) }} strokeWidth={THICK} onClick={() => onPick(x.id)} {...over(x.id)} />;
           })}
         </g>
       </svg>
@@ -125,7 +126,8 @@ function Where({ book, at: { p, name, now, until } }: { book: Book; at: View }) 
   const all = useMemo(() => shares(book, p, scope === 'all', until), [book, p, scope, until]);
   const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const at = all.find((x) => x.id === picked) ?? null;
+  const [near, over] = useNear<string>();
+  const at = all.find((x) => x.id === picked) ?? null, told = all.find((x) => x.id === near) ?? at;
   const place = useMemo(() => placer(book), [book]);
   const pick = (id: string) => setPicked(id === picked ? null : id);
   const list = open ? book.entries.filter((e) => !e.deleted && e.kind === 'expense' && e.categoryId === open && e.date.startsWith(p) && (scope === 'all' || place(e) !== 'fixed')).sort(newestFirst) : [];
@@ -137,13 +139,13 @@ function Where({ book, at: { p, name, now, until } }: { book: Book; at: View }) 
       {!all.length && <p className="none">{name}沒有{scope === 'all' ? '' : '日常'}花費</p>}
       {all.length > 0 && (
         <>
-          <Ring key={scope} all={all} picked={at?.id ?? null} cats={cats} onPick={pick}>
-            <span className="sub">{at ? cats.get(at.id)?.name ?? '沒有分類' : scope === 'all' ? '全部花費' : '日常和旅遊'}</span>
-            <Roll value={at ? at.spent : sum(all.map((x) => x.spent))} />
-            <span className="sub">{at ? `${percent(at.share)}%` : `${all.length} 類`}</span>
+          <Ring key={scope} all={all} picked={at?.id ?? null} near={near} over={over} cats={cats} onPick={pick}>
+            <span className="sub">{told ? cats.get(told.id)?.name ?? '沒有分類' : scope === 'all' ? '全部花費' : '日常和旅遊'}</span>
+            <Roll value={told ? told.spent : sum(all.map((x) => x.spent))} />
+            <span className="sub">{told ? `${percent(told.share)}%` : `${all.length} 類`}</span>
           </Ring>
           <div className="ring-key" role="group" aria-label="看哪個分類">
-            {all.map((x) => <button key={x.id} type="button" aria-pressed={x.id === at?.id} aria-label={`${cats.get(x.id)?.name ?? '沒有分類'}，${percent(x.share)}%，${whole(x.spent)} 元`} onClick={() => pick(x.id)}><Chip cat={cats.get(x.id)} size={28} icon={16} /><span>{cats.get(x.id)?.name ?? '沒有分類'}</span><b>{percent(x.share)}%</b></button>)}
+            {all.map((x) => <button key={x.id} type="button" className={cx(x.id === near && 'near')} aria-pressed={x.id === at?.id} {...over(x.id)} aria-label={`${cats.get(x.id)?.name ?? '沒有分類'}，${percent(x.share)}%，${whole(x.spent)} 元`} onClick={() => pick(x.id)}><Chip cat={cats.get(x.id)} size={28} icon={16} /><span>{cats.get(x.id)?.name ?? '沒有分類'}</span><b>{percent(x.share)}%</b></button>)}
           </div>
         </>
       )}
