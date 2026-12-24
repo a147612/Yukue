@@ -427,6 +427,14 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .look .mark { animation: none; }
 .opening::view-transition-old(root), .opening::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
+/* The icon on the home screen, rounded the way iOS rounds it whatever the look. */
+.home-icons { display: flex; justify-content: center; gap: 36px; padding: 14px 0 16px; }
+.home-icons button { display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 14px; color: var(--sub); }
+.home-icons button[aria-pressed='true'] { color: var(--ink); font-weight: 500; }
+.home-icons img, .icon-pair img { display: block; border-radius: 22.5%; outline: 1px solid var(--edge); outline-offset: -1px; transition: outline-offset .35s var(--pop); }
+.home-icons button[aria-pressed='true'] img { outline: 2px solid var(--key); outline-offset: 4px; }
+.icon-pair { flex: none; display: flex; gap: 6px; }
+
 /* ---- pages below 設定 ---- */
 .topbar { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; margin-bottom: 14px; }
 .topbar h1 { text-align: center; font-size: 17px; font-weight: 500; }

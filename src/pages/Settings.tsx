@@ -5,6 +5,7 @@ import { applyUpdate, checkUpdate, useUpdateReady } from '../data/update.ts';
 import { Icon } from '../ui/Icons.tsx';
 import type { UI_PATHS } from '../ui/iconPaths.ts';
 import { LinkRow, Panel, Seg, TopBar } from '../ui/parts.tsx';
+import { HOME_ICONS } from './HomeIcon.tsx';
 import { MARKS } from '../ui/marks.ts';
 import { LOOKS, setLook, setTheme, useLook, useTheme, type Look } from '../ui/theme.ts';
 import { say } from '../ui/toast.ts';
@@ -52,6 +53,7 @@ export function Settings() {
           <div className="looks" role="group" aria-label="主題">
             {LOOKS.map((l) => <button key={l.id} type="button" aria-pressed={l.id === look} onClick={() => l.id !== look && setLook(l.id)}><Sample look={l.id} />{l.name}</button>)}
           </div>
+          <LinkRow href="/settings/icon" icon={<span className="icon-pair">{HOME_ICONS.map((x) => <img key={x.id} src={x.src} alt="" width="36" height="36" />)}</span>} name="主畫面圖示" note="淺色或深色" />
         </Panel>
         <Panel title="版本" note={__APP_VERSION__}>
           <button type="button" className="add-row" disabled={looking} onClick={() => (ready ? applyUpdate() : void seek())}>{ready ? '換上新版本' : looking ? '看看有沒有新的' : '檢查更新'}</button>

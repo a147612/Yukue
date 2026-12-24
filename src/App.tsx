@@ -12,6 +12,7 @@ import { Data } from './pages/Data.tsx';
 import { Home } from './pages/Home.tsx';
 import { Instalments } from './pages/Instalments.tsx';
 import { DriveBackup } from './pages/DriveBackup.tsx';
+import { HomeIcon } from './pages/HomeIcon.tsx';
 import { Links } from './pages/Links.tsx';
 import { Payments } from './pages/Payments.tsx';
 import { Recurring } from './pages/Recurring.tsx';
@@ -28,7 +29,7 @@ const TABS = [['/', '月曆', 'home'], ['/budget', '預算', 'budget'], ['/analy
 const PAGES: Record<string, () => JSX.Element | null> = {
   '/': Home, '/budget': Budget, '/analysis': Analysis, '/search': Search, '/cards': Cards,
   '/settings': Settings, '/settings/recurring': Recurring, '/settings/instalments': Instalments, '/settings/payments': Payments,
-  '/settings/categories': Categories, '/settings/categories/sort': SortNames, '/settings/data': Data, '/settings/sync': Sync, '/settings/links': Links, '/settings/drive': DriveBackup,
+  '/settings/categories': Categories, '/settings/categories/sort': SortNames, '/settings/data': Data, '/settings/sync': Sync, '/settings/links': Links, '/settings/icon': HomeIcon, '/settings/drive': DriveBackup,
 };
 /** Left to right, and deeper is further right: tells which way a page moves. */
 const place = (path: string) => { const i = TABS.findIndex((t) => t[0] === path); return i >= 0 ? i : 2 + path.split('/').length; };

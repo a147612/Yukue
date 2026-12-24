@@ -10,7 +10,9 @@ const svg = readFileSync(file('favicon.svg'), 'utf8');
 // iOS rounds the corners itself. A maskable icon may be cut to a circle, so its art stays inside one.
 const square = svg.replace('rx="112"', 'rx="0"');
 const inside = square.replace('<g id="art"', '<g id="art" transform="translate(256 256) scale(.78) translate(-256 -256)"');
-const targets = [['icons/icon-192.png', 192, svg], ['icons/icon-512.png', 512, svg], ['icons/home-calendar.png', 180, square], ['icons/icon-maskable-512.png', 512, inside]];
+// The dark one is the same drawing with ink and paper changed over.
+const [INK, PAPER] = ['#17191B', '#FBFCFC'], dark = square.replace(/#17191B|#FBFCFC/g, (c) => (c === INK ? PAPER : INK));
+const targets = [['icons/icon-192.png', 192, svg], ['icons/icon-512.png', 512, svg], ['icons/home-calendar.png', 180, square], ['icons/home-calendar-dark.png', 180, dark], ['icons/icon-maskable-512.png', 512, inside]];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
 const page = await browser.newPage();

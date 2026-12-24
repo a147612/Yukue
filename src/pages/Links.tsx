@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react';
 import { deleteLink, listLinks, makeLink, phoneTokens, serverUrl, type Link, type Scope } from '../data/links.ts';
 import { useSync } from '../data/sync.ts';
+import { copy } from '../ui/copy.ts';
 import { Icon } from '../ui/Icons.tsx';
 import { calm } from '../ui/hooks.ts';
 import { LinkRow, Panel, SureButton, TopBar } from '../ui/parts.tsx';
 import { say } from '../ui/toast.ts';
 import script from '../widget/scriptable.js?raw';
 
-const copy = async (text: string, what: string): Promise<boolean> => {
-  try { await navigator.clipboard.writeText(text); say(`複製好了，${what}`); return true; } catch { say('複製不了，長按那串文字自己選'); return false; }
-};
 /** An address that works for whoever has it, so it is only spelled out when asked for. Without one, `wait` says when there will be. */
 function Address({ text, what, shown = false, wait }: { text?: string; what: string; shown?: boolean; wait?: string }) {
   const [open, setOpen] = useState(shown);

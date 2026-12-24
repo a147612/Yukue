@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>ゆくえ</title>
+    <!-- Opened in Safari to put the app on the home screen with the {{name}} icon. The icon has to be in
+         the page as it is served: iOS copies it at that moment and never looks again. The app itself
+         then starts at the manifest's start_url. -->
+    <link rel="apple-touch-icon" href="./{{icon}}" />
+    <link rel="icon" href="./{{icon}}" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="ゆくえ" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ECEFF0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0F1112" media="(prefers-color-scheme: dark)" />
+    <meta name="robots" content="noindex" />
+    <script>if (navigator.standalone) location.replace('./');</script>
+    <style>
+      :root { --ground: #ECEFF0; --panel: #FBFCFC; --ink: #17191B; --sub: #5F6569; }
+      @media (prefers-color-scheme: dark) { :root { --ground: #0F1112; --panel: #1A1D1F; --ink: #F1F3F4; --sub: #A0A7AB; } }
+      body { margin: 0; padding: 48px 16px 80px; background: var(--ground); color: var(--ink); font: 16px/1.65 system-ui, 'Noto Sans TC', sans-serif; }
+      main { max-width: 400px; margin: 0 auto; }
+      img { display: block; width: 120px; margin: 0 auto; border-radius: 27px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent); }
+      h1 { margin: 24px 0 28px; font-size: 22px; font-weight: 500; text-align: center; }
+      ol { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 24px 22px 24px 42px; border-radius: 30px; background: var(--panel); text-wrap: pretty; }
+      li::marker { color: var(--sub); }
+      p { margin: 24px 0 0; text-align: center; font-size: 15px; }
+      a { color: var(--sub); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="./{{icon}}" alt="{{name}}的圖示" />
+      <h1>把{{name}}的圖示加到主畫面</h1>
+      <ol>
+        <li>按 Safari 下面的「⋯」，再按「分享」。</li>
+        <li>往下找「加入主畫面」。圖示是這一個、網頁 App 的開關開著，就按「加入」。</li>
+        <li>從新的圖示打開，登入同步，看帳都在。</li>
+        <li>都在了，再刪掉舊的圖示。</li>
+      </ol>
+      <p><a href="./{{other}}">改用{{otherName}}的</a></p>
+    </main>
+  </body>
+</html>

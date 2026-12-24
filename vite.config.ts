@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -12,6 +13,19 @@ const versionFile = (): Plugin => ({
   },
 });
 
+/** home-light.html and home-dark.html: the same page, each with its own icon for the home screen. */
+const homePages = (): Plugin => ({
+  name: 'yukue-home-pages',
+  apply: 'build',
+  generateBundle() {
+    const page = readFileSync('src/pages/home-icon.html', 'utf8'), light = { name: '淺色', icon: 'icons/home-calendar.png', file: 'home-light.html' }, dark = { name: '深色', icon: 'icons/home-calendar-dark.png', file: 'home-dark.html' };
+    for (const [one, other] of [[light, dark], [dark, light]]) {
+      const words: Record<string, string> = { name: one.name, icon: one.icon, other: other.file, otherName: other.name };
+      this.emitFile({ type: 'asset', fileName: one.file, source: page.replace(/{{(\w+)}}/g, (_, k: string) => words[k]) });
+    }
+  },
+});
+
 // Relative base: the same build works at https://<user>.github.io/<repo>/.
 // Pages use the URL hash.
 export default defineConfig({
@@ -21,10 +35,11 @@ export default defineConfig({
   plugins: [
     react(),
     versionFile(),
+    homePages(),
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['favicon.svg', 'icons/home-calendar.png'],
+      includeAssets: ['favicon.svg', 'icons/home-calendar.png', 'icons/home-calendar-dark.png'],
       manifest: {
         name: 'ゆくえ',
         short_name: 'ゆくえ',

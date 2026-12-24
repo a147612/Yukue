@@ -57,6 +57,9 @@ async function push() {
   }
 }
 
+/** How many records changed here are not on the server yet. */
+export const unsent = async (): Promise<number> => (await Promise.all(KINDS.map((k) => table(k).where('dirty').equals(1).count()))).reduce((a, b) => a + b, 0);
+
 export async function syncNow(): Promise<void> {
   if (!client || !user) return;
   if (running) { again = true; return; }
