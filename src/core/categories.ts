@@ -63,7 +63,7 @@ const WORDS: Record<string, string> = {
   'food/light': '健康餐 沙拉 舒肥 水煮餐 低卡',
   'food/store': '超商 超市 便利商店 茶葉蛋 販賣機 休息站 全家 7-11 711 小七 萊爾富 ok超商 全聯 家樂福 美廉社 lopia lawson',
   'food/snack': '滷 滷味 滷蛋 豆干 鴨頭',
-  'food/fried': '炸 鹹酥雞 鹽酥雞 雞排 炸物 香腸 宵夜 臭豆腐',
+  'food/fried': '炸 鹹酥雞 鹽酥雞 雞排 炸物 香腸 臭豆腐',
   'food/fast': '漢堡 披薩 pizza 炸雞 薯條 速食 麥當勞 肯德基 摩斯 漢堡王 達美樂 必勝客 頂呱呱 subway',
   'food/cafe': '早餐 早午餐 三明治 吐司 蛋餅 豆漿 麵包 咖啡 拿鐵 美式 抓餅 麥味登 美而美 星巴克 路易莎 cama 85度c',
   'food/sweet': '蛋糕 甜點 甜甜圈 布丁 豆花 餅乾 零食 冰淇淋 霜淇淋 冰 剉冰 蛋塔 巧克力 大福 鬆餅 糖果 洋芋片',
