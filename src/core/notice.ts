@@ -1,3 +1,4 @@
+import { price } from './abroad.ts';
 import { addDays } from './dates.ts';
 import { fold } from './text.ts';
 import type { Day, Entry, Payment } from './types.ts';
@@ -13,11 +14,14 @@ export interface Notice {
   date?: Day;
   time?: string;
   foreign?: { currency: string; amount: number };
+  /** Paid to a shop abroad, so that a fee comes on top. */
+  abroad: boolean;
 }
 
 const NT = String.raw`(?:NT\$?|NTD|TWD|新?[臺台]幣|\$)`;
 const NUM = String.raw`([\d,]*\d(?:\.\d{1,2})?)`;
 const ABROAD = 'JPY|USD|EUR|KRW|CNY|HKD|GBP|THB|SGD|AUD|VND|MYR';
+const FAR = /(?<!國內)(?:國外|海外|境外|跨國)\s*(?:網路|線上|一般)?\s*(?:消費|交易|刷卡|付款|支付|網購|特店|商店)/;
 const num = (s: string) => +s.replaceAll(',', '');
 
 /** Offers, bills and refunds name sums too, and none of them is a purchase. */
@@ -29,7 +33,7 @@ export function readNotice(raw: string, now: Day): Notice | null {
   const twd = new RegExp(`${NT}\\s*:?\\s*${NUM}`, 'i').exec(text) ?? new RegExp(`${NUM}\\s*元`).exec(text);
   const far = new RegExp(`(${ABROAD})\\s*\\$?\\s*${NUM}`, 'i').exec(text) ?? new RegExp(`${NUM}\\s*(${ABROAD})`, 'i').exec(text);
   if (!twd && !far) return null;
-  const out: Notice = { amount: twd ? num(twd[1]) : null, shop: shopIn(text) };
+  const out: Notice = { amount: twd ? num(twd[1]) : null, shop: shopIn(text), abroad: !!far || FAR.test(text) };
   if (far) out.foreign = /^[A-Z]/i.test(far[1]) ? { currency: far[1].toUpperCase(), amount: num(far[2]) } : { currency: far[2].toUpperCase(), amount: num(far[1]) };
   if (!out.amount && !out.foreign?.amount) return null;
 
@@ -72,10 +76,10 @@ const minute = (e: { date: Day; time?: string }) => Date.parse(`${e.date}T${e.ti
 
 /** The same payment told by another app: LINE Pay and the bank both write when LINE Pay charges the card. */
 export function samePayment(e: Entry, entries: Entry[]): Entry | undefined {
-  return entries.find((x) => x.notice && e.notice && x.kind === 'expense' && x.amount === e.amount && Math.abs(minute(x) - minute(e)) <= (x.notice.from === e.notice.from ? (x.notice.text === e.notice.text ? 1 : -1) : 10));
+  return entries.find((x) => x.notice && e.notice && x.kind === 'expense' && price(x) === price(e) && Math.abs(minute(x) - minute(e)) <= (x.notice.from === e.notice.from ? (x.notice.text === e.notice.text ? 1 : -1) : 10));
 }
 
 /** Something written down by hand that a notification may be about. */
 export function maybeSame(e: Entry, entries: Entry[]): Entry | undefined {
-  return entries.find((x) => !x.deleted && x.id !== e.id && !x.notice && x.kind === 'expense' && x.date === e.date && x.amount === e.amount && (!x.time || Math.abs(minute(x) - minute(e)) <= 60));
+  return entries.find((x) => !x.deleted && x.id !== e.id && !x.notice && x.kind === 'expense' && x.date === e.date && (x.amount === e.amount || price(x) === price(e)) && (!x.time || Math.abs(minute(x) - minute(e)) <= 60));
 }

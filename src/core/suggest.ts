@@ -6,6 +6,8 @@ import type { Day, Entry } from './types.ts';
 export interface Suggestion {
   note: string;
   amount: number;
+  /** Of the amount, when it was paid abroad. */
+  fee?: number;
   categoryId: string;
   paymentId: string | null;
   /** Times recorded. */
@@ -48,9 +50,11 @@ export function suggest(entries: Entry[], text: string, now: Day, limit = 6): Su
     .map(({ list }) => {
       const recent = list.sort((a, b) => (b.date + (b.time ?? '')).localeCompare(a.date + (a.time ?? ''))).slice(0, 10);
       const paid = recent.filter((e) => e.paymentId !== null).map((e) => e.paymentId);
+      const amount = usual(recent.map((e) => e.amount)), fee = recent.find((e) => e.amount === amount)!.fee;
       return {
         note: recent[0].note.trim(),
-        amount: usual(recent.map((e) => e.amount)),
+        amount,
+        ...(fee !== undefined && { fee }),
         categoryId: category.get(`expense ${fold(recent[0].note)}`)!,
         paymentId: paid.length ? usual(paid) : null,
         count: list.length,

@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { price } from '../core/abroad.ts';
 import { statement, statementDays } from '../core/analyse.ts';
 import { addMonths, dayOf, monthOf, today } from '../core/dates.ts';
+import { sum } from '../core/money.ts';
 import type { Entry } from '../core/types.ts';
 import { save, useBook, type Change } from '../data/store.ts';
 import { openEntry } from '../entry/sheet.ts';
@@ -27,7 +29,7 @@ export function Cards() {
     );
   }
   const s = statement(book, card.id, m, day), [from, to] = statementDays(m, day);
-  const left = s.list.filter((e) => !e.reconciledOn);
+  const left = s.list.filter((e) => !e.reconciledOn), fees = sum(s.list.map((e) => e.fee ?? 0));
   const tick = (es: Entry[], on: boolean) => save(es.map((e) => { const { reconciledOn: _, ...rest } = e; return { kind: 'entry', rec: on ? { ...rest, reconciledOn: today() } : rest } as Change; }));
   const lost = book.entries.filter((e) => !e.deleted && e.kind === 'expense' && !e.paymentId && e.date >= from && e.date <= to).length;
   return (
@@ -41,13 +43,13 @@ export function Cards() {
             <span>{monthLong(m, now)}帳單<span className="sub">{dayName(from)}到 {dayName(to)}</span></span>
             <button type="button" className="round" aria-label="下一期" onClick={() => setM(addMonths(m, 1))}><Icon name="next" size={18} width={1.6} /></button>
           </div>
-          <div><span className="hero-label">{left.length ? `還有 ${left.length} 筆沒對，記到的總共` : '都對好了，總共'}</span><Roll exact className="hero-num mid" value={s.total} /></div>
+          <div><span className="hero-label">{left.length ? `還有 ${left.length} 筆沒對，記到的總共` : '都對好了，總共'}</span><Roll exact className="hero-num mid" value={s.total} />{fees > 0 && <span className="sub">其中國外交易手續費 {yuan(fees)} 元</span>}</div>
         </div>
         <Panel title="記到的" note={`已對 ${yuan(s.ticked)}`}>
           {s.list.map((e) => (
             <div key={e.id} className={cx('row', 'tickable', e.reconciledOn && 'ticked')}>
               <button type="button" className="round soft" role="checkbox" aria-checked={!!e.reconciledOn} aria-label={`${e.note} 對過了`} onClick={() => tick([e], !e.reconciledOn)}>{e.reconciledOn && <Icon name="check" size={18} width={2} />}</button>
-              <button type="button" className="row-main" onClick={() => openEntry({ is: 'edit', entry: e })}><span>{e.note || book.categories.find((c) => c.id === e.categoryId)?.name}</span><span className="sub">{dayName(e.date)}</span></button>
+              <button type="button" className="row-main" onClick={() => openEntry({ is: 'edit', entry: e })}><span>{e.note || book.categories.find((c) => c.id === e.categoryId)?.name}</span><span className="sub">{dayName(e.date)}{!!e.fee && `，${yuan(price(e))} 加手續費 ${yuan(e.fee)}`}</span></button>
               <span className="row-value">{yuan(e.amount)}</span>
             </div>
           ))}

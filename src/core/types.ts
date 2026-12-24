@@ -41,6 +41,8 @@ export interface Payment extends Base {
   /** Cards only: 結帳日, and the credit limit. */
   statementDay?: number;
   creditLimit?: number;
+  /** Cards only: 國外交易手續費 in %. Absent: FEE_RATE in abroad.ts. 0: the card takes none. */
+  feeRate?: number;
   sortOrder: number;
 }
 
@@ -51,8 +53,10 @@ export interface Entry extends Base {
   date: Day;
   /** 'HH:mm' */
   time?: string;
-  /** What it cost me. */
+  /** What it cost me, a fee for paying abroad included. */
   amount: number;
+  /** How much of the amount was 國外交易手續費. Present, if only as 0, on a card payment abroad. */
+  fee?: number;
   /** A small category, or a big one when it is not sorted further. */
   categoryId: string;
   /** null: not known, as in every record from the old app. */
@@ -85,6 +89,8 @@ export interface Recurring extends Base {
   name: string;
   kind: 'expense' | 'income';
   amount: number;
+  /** As on an entry. */
+  fee?: number;
   categoryId: string;
   paymentId: string | null;
   bucket: Bucket;

@@ -54,6 +54,37 @@ describe('links', () => {
 });
 
 describe('MCP', () => {
+  it('adds 國外交易手續費 once, and finds it in a sum that holds it', async () => {
+    const added = await tool('add_entries', { entries: [{ name: '海邊書店', amount: 2990, payment: '星海卡', foreign_fee: true }] });
+    expect(added.text).toContain('3,034 海邊書店');
+    expect(added.text).toContain('含國外手續費 44');
+    const id = /id (\S+)/.exec(added.text)![1], now = () => { const { amount, fee } = get(id)!; return [amount, fee]; };
+    const change = (x: object) => tool('update_entries', { changes: [{ id, ...x }] });
+    await change({ foreign_fee: true });
+    expect(now()).toEqual([3034, 44]);
+    await change({ name: '海邊的書店' });
+    expect(now()).toEqual([3034, 44]);
+    await change({ amount: 1015 });
+    expect(now()).toEqual([1015, 15]);
+    await change({ foreign_fee: 16 });
+    expect(now()).toEqual([1015, 16]);
+    await change({ payment: '現金' });
+    expect(now()).toEqual([999, undefined]);
+    expect((await change({ foreign_fee: true })).bad).toBe(true);
+    await change({ payment: '星海卡', foreign_fee: true });
+    expect(now()).toEqual([1013, 14]);
+    await change({ foreign_fee: null });
+    expect(now()).toEqual([999, undefined]);
+  });
+  it('goes by the rate of the card, also for a recurring item', async () => {
+    await tool('save_payment', { payment: '星海卡', foreign_fee_rate: 2 });
+    expect((await tool('get_setup')).text).toContain('國外手續費 2%');
+    const saved = await tool('save_recurring', { name: '遠方月費', amount: 300, category: 'subs/member', payment: '星海卡', every: 'month', day: 9, foreign_fee: true });
+    expect(saved.text).toContain('306 (含國外手續費 6)');
+    const id = /id (\S+)/.exec(saved.text)![1];
+    expect((await tool('save_recurring', { id, day: 10 })).text).toContain('306 (含國外手續費 6)');
+    expect((await tool('save_recurring', { id, foreign_fee: null })).text).toContain('300,');
+  });
   it('opens, lists its tools, and takes notifications in silence', async () => {
     expect((await rpc('initialize', { protocolVersion: '2025-06-18' })).result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'yukue' } });
     const { tools } = (await rpc('tools/list')).result;
@@ -216,5 +247,19 @@ describe('the phone', () => {
     const { text } = await tool('overview');
     expect(text).toContain('超支 350');
     expect(text).not.toContain('還能花');
+  });
+});
+
+describe('a payment abroad told by a notification', () => {
+  const notice = async (body: string) => (await call(`notice/${PHONE}`, { app: '星海銀行', title: '消費通知', body })).json() as Promise<{ text: string }>;
+  const last = () => entries().map((r) => r.data as unknown as Entry).find((e) => e.notice)!;
+  it('has the fee added, and says so', async () => {
+    expect((await notice('海外消費 JPY 14,000 約 NT$2,990 於「海邊書店」交易成功')).text).toContain('3,034 元（含國外手續費 44）');
+    expect(last()).toMatchObject({ amount: 3034, fee: 44, check: true });
+  });
+  it('leaves one at home as it is', async () => {
+    await notice('消費 NT$2,990 於「巷口書店」交易成功');
+    expect(last().amount).toBe(2990);
+    expect(last()).not.toHaveProperty('fee');
   });
 });

@@ -19,6 +19,11 @@ describe('payment notifications', () => {
     ['刷卡 USD 10.99 約新台幣 352 元', { amount: 352, foreign: { currency: 'USD', amount: 10.99 } }],
   ])('reads %s', (text, want) => expect(readNotice(text, NOW)).toMatchObject(want));
 
+  it.each([
+    ['海外消費 JPY 1,200 於「車站便當」交易成功', true], ['您的信用卡於12/23 12:34國外交易NT$1,280元', true], ['刷卡 USD 10.99 約新台幣 352 元', true],
+    ['您的信用卡於12/23 12:34在小巷子咖啡消費NT$1,280元', false], ['國內外消費通知:小巷子咖啡 NT$1,280元', false],
+  ])('knows whether it was abroad: %s', (text, abroad) => expect(readNotice(text, NOW)?.abroad).toBe(abroad));
+
   it('puts late December in the year before when read in January', () => {
     expect(readNotice('12/31 23:50 消費 $390', '2027-01-01')).toMatchObject({ date: '2026-12-31' });
   });
@@ -30,6 +35,13 @@ describe('payment notifications', () => {
     expect(cardNamed('星海銀行 消費 NT$55', ways)).toBe('card');
     expect(cardNamed('別的銀行 消費 NT$55', ways)).toBeNull();
     expect(cardsOf(ways).map((p) => p.id)).toEqual(['card', 'moon']);
+  });
+
+  it('sees the same payment when only one of the two has the fee in it', () => {
+    const line = entry(NOW, 2990, { time: '12:30', notice: { from: 'LINE', text: 'a' } });
+    expect(samePayment(entry(NOW, 3034, { fee: 44, time: '12:31', notice: { from: '星海', text: 'b' } }), [line])).toBe(line);
+    const typed = entry(NOW, 3034, { time: '12:30' });
+    expect(maybeSame(entry(NOW, 3034, { fee: 44, time: '12:31', notice: { from: '星海', text: 'b' } }), [typed])).toBe(typed);
   });
 
   it('takes one payment told by two apps as one', () => {

@@ -7,11 +7,12 @@ import { inMonth, monthsCovered } from '../core/recurring.ts';
 import type { Book, Bucket, Category, Day, Recurring as Item, Rule } from '../core/types.ts';
 import { recordDue } from '../data/daily.ts';
 import { newId, save, stamp, useBook } from '../data/store.ts';
+import { costOf, farFrom, PayRow, type Far } from '../entry/Abroad.tsx';
 import { Icon } from '../ui/Icons.tsx';
 import { dayName, monthShort, ruleText, WEEK, whole, yuan } from '../ui/format.ts';
 import { useToday } from '../ui/hooks.ts';
 import { Chip, LinkRow, money, MoneyInput, Panel, Seg, Sheet, SureButton, TopBar } from '../ui/parts.tsx';
-import { CategoryPicker, livePayments, PayPicker } from '../ui/pickers.tsx';
+import { CategoryPicker, livePayments } from '../ui/pickers.tsx';
 import { say } from '../ui/toast.ts';
 
 export type Draft = Omit<Item, 'createdAt' | 'updatedAt'>;
@@ -89,7 +90,9 @@ export function Recurring() {
 
 function Editor({ book, now, d: first, isNew, onDone }: { book: Book; now: Day; d: Draft; isNew: boolean; onDone: () => void }) {
   const [d, setD] = useState(first);
-  const [amount, setAmount] = useState(first.amount ? String(first.amount) : '');
+  const [{ amount, ...far }, setTyped] = useState(() => farFrom(first));
+  const type = (more: Partial<Far & { amount: string }>) => setTyped((x) => ({ ...x, ...more }));
+  const payment = d.kind === 'expense' ? book.payments.find((p) => p.id === d.paymentId) : undefined, cost = costOf(amount, far, payment);
   const set = (more: Partial<Draft>) => setD((x) => ({ ...x, ...more }));
   const { rule } = d;
   const setCategory = (categoryId: string) => set({ categoryId, ...(isNew && d.kind === 'expense' && { bucket: rule.every === 'week' ? bucketsOf(book.categories).get(categoryId) ?? 'daily' : 'fixed' }) });
@@ -104,8 +107,9 @@ function Editor({ book, now, d: first, isNew, onDone }: { book: Book; now: Day; 
   const submit = () => {
     if (missing) return;
     const at = stamp(), old = book.recurring.find((r) => r.id === d.id);
-    const next = { ...d, name: d.name.trim(), amount: money(amount), start: d.start || (rule.every === 'week' ? now : `${monthOf(now)}-01`) };
+    const next = { ...d, name: d.name.trim(), amount: cost.amount, start: d.start || (rule.every === 'week' ? now : `${monthOf(now)}-01`) };
     if (!next.end) delete next.end;
+    if (cost.fee !== undefined) next.fee = cost.fee; else delete next.fee;
     const rec: Item = { ...next, createdAt: old?.createdAt ?? at, updatedAt: at };
     // The day was moved after this month's was already recorded: the new day does not ask for it again.
     if (old && JSON.stringify(old.rule) !== JSON.stringify(rec.rule) && rec.rule.every !== 'week') {
@@ -125,9 +129,10 @@ function Editor({ book, now, d: first, isNew, onDone }: { book: Book; now: Day; 
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <input className="field" aria-label="名字" placeholder={d.kind === 'expense' ? '房租、電信、通勤…' : '薪資、獎金…'} value={d.name} onChange={(e) => set({ name: e.target.value })} autoComplete="off" />
-      <label className="line"><span>金額{d.mode === 'ask' && <span className="sub">每次記下前都能改</span>}</span><MoneyInput label="金額" placeholder="0" value={amount} onChange={setAmount} /></label>
+      <label className="line"><span>金額{d.mode === 'ask' && <span className="sub">每次記下前都能改</span>}</span><MoneyInput label="金額" placeholder="0" value={amount} onChange={(v) => type({ amount: v, fee: null })} /></label>
       <CategoryPicker cats={book.categories} kind={d.kind} value={d.categoryId || null} onChange={setCategory} />
-      {d.kind === 'expense' && <PayPicker payments={book.payments} value={d.paymentId} onChange={(paymentId) => set({ paymentId })} />}
+      {d.kind === 'expense' && <PayRow payments={book.payments} value={d.paymentId} far={far} cost={cost} onPay={(paymentId) => { set({ paymentId }); type({ fee: null }); }} onFar={type} />}
+      {!!cost.fee && <p className="note">每次一共 {yuan(cost.amount)} 元，手續費 {yuan(cost.fee)} 元在裡面。</p>}
       <Seg label="多久一次" options={[{ id: 'week', name: '每週' }, { id: 'month', name: '每月' }, { id: 'year', name: '每年' }]} value={rule.every} onChange={every} />
       {rule.every === 'week' && (
         <div role="group" aria-label="星期幾" className="weekdays">
@@ -141,7 +146,7 @@ function Editor({ book, now, d: first, isNew, onDone }: { book: Book; now: Day; 
       {d.kind === 'expense' && <label className="line"><span>從哪裡扣</span><select value={d.bucket} onChange={(e) => set({ bucket: e.target.value as Bucket })}><option value="fixed">固定花費</option><option value="daily">日常</option><option value="travel">旅遊基金</option></select></label>}
       <label className="line"><span>從哪天開始<span className="sub">以前的不會重記</span></span><input type="date" className="date" value={d.start} onChange={(e) => set({ start: e.target.value })} /></label>
       <label className="line"><span>到哪天結束<span className="sub">空著就一直記</span></span><input type="date" className="date" value={d.end ?? ''} onChange={(e) => set({ end: e.target.value || undefined })} /></label>
-      {monthsCovered({ rule } as Item) > 1 && d.kind === 'expense' && money(amount) > 0 && <p className="note">每個月會先預留 {whole(money(amount) / monthsCovered({ rule } as Item))} 元，{ruleText(rule)}扣款時就不會突然少一大筆。</p>}
+      {monthsCovered({ rule } as Item) > 1 && d.kind === 'expense' && cost.amount > 0 && <p className="note">每個月會先預留 {whole(cost.amount / monthsCovered({ rule } as Item))} 元，{ruleText(rule)}扣款時就不會突然少一大筆。</p>}
       {!d.start && rule.every !== 'week' && dayIn(monthOf(now), rule.day) <= now && <p className="note">這個月 {dayName(dayIn(monthOf(now), rule.day))}的如果還沒記過，會一起記下。</p>}
       <div className="entry-end sticky">
         {!isNew && <SureButton className="save-side" sure="真的刪掉" onSure={remove}>刪掉</SureButton>}

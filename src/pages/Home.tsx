@@ -71,7 +71,7 @@ function Checks({ book, now }: { book: Book; now: Day }) {
     <section aria-label="通知記的，等你看過" className="pending">
       {list.slice(0, 3).map((e) => {
         const twin = maybeSame(e, book.entries), g = gone[e.id], name = e.note || cats.get(e.categoryId)?.name || '一筆消費';
-        const about = !e.amount && e.foreign ? `${e.foreign.currency} ${yuan(e.foreign.amount)}，補上台幣金額` : twin ? `和你記的「${twin.note || '一筆'}」一樣金額，是同一筆嗎？` : `${ways.get(e.paymentId ?? '') ?? e.notice?.from ?? ''}，${dayNear(e.date, now)} ${e.time ?? ''}，通知記的`;
+        const about = !e.amount && e.foreign ? `${e.foreign.currency} ${yuan(e.foreign.amount)}，補上台幣金額` : twin ? `和你記的「${twin.note || '一筆'}」一樣金額，是同一筆嗎？` : `${ways.get(e.paymentId ?? '') ?? e.notice?.from ?? ''}，${dayNear(e.date, now)} ${e.time ?? ''}，${e.fee ? `含國外手續費 ${yuan(e.fee)} 元` : '通知記的'}`;
         return (
           <div key={e.id} className={cx('ask', g && `ask-${g}`)}>
             <button type="button" className="ask-body" onClick={() => openEntry({ is: 'edit', entry: e })}>

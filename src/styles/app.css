@@ -340,6 +340,13 @@ input::placeholder { color: var(--sub); opacity: 1; }
 [aria-pressed='true'] > .cat-blob .icon { animation: hop .5s var(--out); }
 @keyframes hop { 40% { transform: translateY(-3px) rotate(-6deg); } }
 .small-cats .pill { animation: rise .4s var(--out) backwards; }
+.pay-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pay-row > :first-child { flex: 1 1 calc(var(--n) * 88px); min-width: 0; margin: 0; }
+.pay-row > .scroll-row { flex-basis: 100%; margin: 0 -18px; }
+.pay-row > .pill { height: 44px; padding: 0 14px; border-radius: calc(var(--round) * 22px); animation: rise .3s var(--out) backwards; }
+.abroad { display: flex; align-items: center; gap: 6px; animation: rise .3s var(--out) backwards; }
+.abroad-fee { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 14px; white-space: nowrap; }
+.abroad-fee input { width: 68px; height: 34px; padding: 0 12px; border: 0; border-radius: calc(var(--round) * 17px); background: var(--field); text-align: right; font-size: 16px; -webkit-appearance: none; appearance: none; }
 .seg { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); padding: 3px; border-radius: calc(var(--round) * 22px); background: var(--field); }
 .seg .knob { left: 3px; top: 3px; bottom: 3px; width: calc((100% - 6px) / var(--n)); border-radius: calc(var(--round) * 19px); }
 .seg button { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; height: 38px; font-size: 14px; text-align: center; white-space: nowrap; color: var(--nav); transition: color .25s; }
@@ -366,7 +373,7 @@ input::placeholder { color: var(--sub); opacity: 1; }
 .facts { text-align: center; }
 .sticky { position: sticky; bottom: 0; z-index: 1; }
 /* What scrolls by fades out before it reaches the button. */
-.sticky::before { content: ''; position: absolute; z-index: -1; inset: -16px -18px -50px; background: linear-gradient(transparent, var(--panel) 16px); pointer-events: none; }
+.sticky::before { content: ''; position: absolute; z-index: -1; inset: -16px -18px calc(var(--bottom) * -.6 - 18px); background: linear-gradient(transparent, var(--panel) 16px); pointer-events: none; }
 .line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; font-size: 16px; }
 .line > span:first-child { display: flex; flex-direction: column; }
 .line .num { width: 130px; }
