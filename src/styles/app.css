@@ -504,8 +504,8 @@ input::placeholder { color: var(--sub); opacity: 1; }
   .toast-slot { bottom: 32px; }
 }
 @media (hover: hover) {
-  .row.link:hover .icon:last-child { translate: 3px 0; }
-  .row.link > .icon { transition: translate .25s var(--out); }
+  .row.link > .icon { transition: color .2s; }
+  .row.link:hover > .icon:last-child { color: var(--ink); }
   .day:hover svg { scale: 1.12; }
   .pill:not([aria-pressed='true']):hover, .round:not([aria-pressed='true'], .ink):hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 }
