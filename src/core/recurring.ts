@@ -34,7 +34,7 @@ export const isOn = (r: Recurring, m: Month): boolean =>
 type Bill = Pick<Recurring, 'kind' | 'name' | 'categoryId' | 'amount'>;
 /** Whether a record paid this bill: it has its name, or no name but the category and about the sum. */
 export function isPayment(e: Entry, r: Bill): boolean {
-  if (e.kind !== r.kind || e.recurringId || e.deleted) return false;
+  if (e.kind !== r.kind || e.recurringId || e.deleted || e.back) return false;
   const name = fold(e.note);
   return name ? name === fold(r.name) : e.categoryId === r.categoryId && Math.abs(e.amount - r.amount) <= r.amount * 0.5;
 }
@@ -104,10 +104,10 @@ export function entryFor({ item, date }: Due, at: number, amount = item.amount):
   };
 }
 
-/** 接下來會扣: what is still to come in the next days. */
+/** 接下來會扣: what is still to come in the next days. What is put aside leaves the account too. */
 export function upcoming(items: Recurring[], now: Day, days = 21): Due[] {
   return items
-    .filter((r) => !r.deleted && r.kind === 'expense' && r.rule.every !== 'week')
+    .filter((r) => !r.deleted && r.kind !== 'income' && r.rule.every !== 'week')
     .flatMap((item) => occurrences(item, addDays(now, 1), addDays(now, days)).map((date) => ({ item, date })))
     .sort((x, y) => x.date.localeCompare(y.date));
 }

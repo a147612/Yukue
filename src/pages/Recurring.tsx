@@ -13,7 +13,7 @@ import { Icon } from '../ui/Icons.tsx';
 import { dayName, monthShort, ruleText, WEEK, whole, yuan } from '../ui/format.ts';
 import { useToday } from '../ui/hooks.ts';
 import { Chip, LinkRow, money, MoneyInput, Panel, Seg, Sheet, SureButton, TopBar } from '../ui/parts.tsx';
-import { CategoryPicker, livePayments } from '../ui/pickers.tsx';
+import { bigs, CategoryPicker, livePayments } from '../ui/pickers.tsx';
 import { say } from '../ui/toast.ts';
 
 export type Draft = Omit<Item, 'createdAt' | 'updatedAt'>;
@@ -21,7 +21,7 @@ export type Draft = Omit<Item, 'createdAt' | 'updatedAt'>;
 /** A bill or pay found in past records, as an item with the days it began and, if it has stopped, ended. */
 const fromFound = (f: Found, cats: Category[]): Draft => ({
   id: newId(), name: f.name || cats.find((c) => c.id === f.categoryId)?.name || '', kind: f.kind, amount: f.amount, categoryId: f.categoryId, paymentId: null,
-  bucket: f.kind === 'income' ? 'fixed' : bucketsOf(cats).get(f.categoryId) ?? 'fixed', rule: f.rule, mode: f.steady ? 'auto' : 'ask', start: f.start, ...(f.stopped && { end: f.lastSeen }),
+  bucket: f.kind !== 'expense' ? 'fixed' : bucketsOf(cats).get(f.categoryId) ?? 'fixed', rule: f.rule, mode: f.steady ? 'auto' : 'ask', start: f.start, ...(f.stopped && { end: f.lastSeen }),
 });
 
 /** Bills and pay in the records that no item covers yet. */
@@ -47,14 +47,14 @@ export function Recurring() {
     const note = ended ? `${ruleText(r.rule)}，${monthShort(r.start)} 到 ${monthShort(r.end!)}` : [ruleText(r.rule), MODE[r.mode], span(r)].filter(Boolean).join('，');
     return <LinkRow key={r.id} icon={<Chip cat={cats.get(r.categoryId)} />} name={r.name} note={note} value={yuan(r.amount)} onClick={() => setDraft({ d: r, isNew: false })} />;
   };
-  const add = (kind: Item['kind']) => setDraft({ isNew: true, d: { id: newId(), name: '', kind, amount: 0, categoryId: '', paymentId: livePayments(book.payments)[0]?.id ?? null, bucket: 'fixed', rule: { every: 'month', interval: 1, day: dayOf(now) }, mode: 'auto', start: '' } });
+  const add = (kind: Item['kind']) => setDraft({ isNew: true, d: { id: newId(), name: '', kind, amount: 0, categoryId: '', paymentId: kind === 'expense' ? livePayments(book.payments)[0]?.id ?? null : null, bucket: 'fixed', rule: { every: 'month', interval: 1, day: dayOf(now) }, mode: 'auto', start: '', ...(kind === 'saving' && { mode: 'ask', categoryId: bigs(book.categories, kind)[0]?.id ?? '' }) } });
   const addAll = (list: Found[]) => {
     const at = stamp();
     const { undo } = save(list.map((f) => ({ kind: 'recurring', rec: { ...fromFound(f, book.categories), createdAt: at, updatedAt: at } })));
     recordDue();
     say(`加好了 ${list.length} 項`, undo);
   };
-  const month = sum(items.filter((r) => r.kind === 'expense' && r.bucket === 'fixed').map((r) => r.amount / monthsCovered(r)));
+  const month = sum(items.filter((r) => r.kind === 'expense' && r.bucket === 'fixed').map((r) => r.amount / monthsCovered(r))), saved = sum(items.filter((r) => r.kind === 'saving').map((r) => r.amount / monthsCovered(r)));
   const foundPanel = (list: Found[], title: string, about: string) => list.length > 0 && (
     <Panel title={title} note={about}>
       {list.map((f) => {
@@ -77,6 +77,10 @@ export function Recurring() {
         <Panel title="固定收入">
           {items.filter((r) => r.kind === 'income').map(row)}
           <button type="button" className="add-row" onClick={() => add('income')}><Icon name="plus" size={18} width={1.6} />加一項固定收入</button>
+        </Panel>
+        <Panel title="存下來" note={saved ? `平均一個月 ${whole(saved)} 元` : '不算支出'}>
+          {items.filter((r) => r.kind === 'saving').map(row)}
+          <button type="button" className="add-row" onClick={() => add('saving')}><Icon name="plus" size={18} width={1.6} />加一項定期存的</button>
         </Panel>
         {items.length > 0 && fromRecords}
         {over.length > 0 && <Panel title="已經結束" note="不會再記">{over.map(row)}</Panel>}
@@ -130,7 +134,7 @@ function Editor({ book, now, d: first, isNew, onDone }: { book: Book; now: Day; 
   };
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <input className="field" aria-label="名字" placeholder={d.kind === 'expense' ? '房租、電信、通勤…' : '薪資、獎金…'} value={d.name} onChange={(e) => set({ name: e.target.value })} autoComplete="off" />
+      <input className="field" aria-label="名字" placeholder={{ expense: '房租、電信、通勤…', income: '薪資、獎金…', saving: '定期定額、存款…' }[d.kind]} value={d.name} onChange={(e) => set({ name: e.target.value })} autoComplete="off" />
       <label className="line"><span>金額{d.mode === 'ask' && <span className="sub">每次記下前都能改</span>}</span><MoneyInput label="金額" placeholder="0" value={amount} onChange={(v) => type({ amount: v, fee: null })} /></label>
       <CategoryPicker cats={book.categories} kind={d.kind} value={d.categoryId || null} onChange={setCategory} />
       {d.kind === 'expense' && <PayRow payments={book.payments} value={d.paymentId} far={far} cost={cost} bill onPay={(paymentId) => { set({ paymentId }); type({ fee: null }); }} onFar={type} />}
@@ -149,7 +153,7 @@ function Editor({ book, now, d: first, isNew, onDone }: { book: Book; now: Day; 
       <label className="line"><span>從哪天開始<span className="sub">以前的不會重記</span></span><input type="date" className="date" value={d.start} onChange={(e) => set({ start: e.target.value })} /></label>
       <label className="line"><span>到哪天結束<span className="sub">空著就一直記</span></span><input type="date" className="date" value={d.end ?? ''} onChange={(e) => set({ end: e.target.value || undefined })} /></label>
       {monthsCovered({ rule } as Item) > 1 && d.kind === 'expense' && cost.amount > 0 && <p className="note">每個月會先預留 {whole(cost.amount / monthsCovered({ rule } as Item))} 元，{ruleText(rule)}扣款時就不會突然少一大筆。</p>}
-      {!d.start && rule.every !== 'week' && dayIn(monthOf(now), rule.day) <= now && <p className="note">這個月 {dayName(dayIn(monthOf(now), rule.day))}的如果還沒記過，會一起記下。</p>}
+      {!d.start && rule.every !== 'week' && dayIn(monthOf(now), rule.day) <= now && <p className="note">這個月 {dayName(dayIn(monthOf(now), rule.day))}的如果還沒記過，會{d.mode === 'ask' ? '先問你' : '一起記下'}。</p>}
       <div className="entry-end sticky">
         {!isNew && <SureButton className="save-side" sure="真的刪掉" onSure={remove}>刪掉</SureButton>}
         <button type="submit" className="save" disabled={!!missing}>{missing ?? (isNew ? '加進來' : '改好了')}</button>

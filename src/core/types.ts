@@ -22,9 +22,12 @@ export interface Base {
  */
 export type Bucket = 'fixed' | 'daily' | 'travel';
 
+/** saving 存下來: put aside, such as a monthly purchase of a fund. The money is still mine, so it is no spending, and taking it back is no income. */
+export type EntryKind = 'expense' | 'income' | 'saving';
+
 export interface Category extends Base {
   name: string;
-  kind: 'expense' | 'income';
+  kind: EntryKind;
   /** Set on a small category: the big one it belongs to. There are two levels, no more. */
   parentId?: string;
   /** Absent on a small one: the same as its big one. On a big one: daily. */
@@ -58,12 +61,14 @@ export interface Fronted {
 }
 
 export interface Entry extends Base {
-  kind: 'expense' | 'income';
+  kind: EntryKind;
   date: Day;
   /** 'HH:mm' */
   time?: string;
   /** What it cost me, a fee for paying abroad included. */
   amount: number;
+  /** 拿回來: what was put aside came back, by selling some. Only on a saving, and the amount stays above zero. */
+  back?: boolean;
   /** How much of the amount was 國外交易手續費. Present, if only as 0, on a card payment abroad. */
   fee?: number;
   /** 公司補助: what the card was charged besides, and someone else pays. It is not in the amount, but the fee is taken on it too. */
@@ -100,7 +105,7 @@ export type Rule =
 
 export interface Recurring extends Base {
   name: string;
-  kind: 'expense' | 'income';
+  kind: EntryKind;
   amount: number;
   /** Both as on an entry. */
   fee?: number;

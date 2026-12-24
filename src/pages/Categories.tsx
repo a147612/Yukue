@@ -29,10 +29,12 @@ export function Categories() {
             </div>
           </Panel>
         ))}
-        <Panel title="收入">
-          <div className="wrap-row">{bigs(book.categories, 'income').map((s) => <button key={s.id} type="button" className="pill" onClick={() => setDraft(s)}><Tinted cat={s} size={16} />{s.name}</button>)}
-            <button type="button" className="pill clear" aria-label="加收入分類" onClick={() => setDraft(make({ kind: 'income' }))}><Icon name="plus" size={16} width={1.6} />加</button></div>
-        </Panel>
+        {([['income', '收入'], ['saving', '存下來']] as const).map(([kind, title]) => (
+          <Panel key={kind} title={title}>
+            <div className="wrap-row">{bigs(book.categories, kind).map((s) => <button key={s.id} type="button" className="pill" onClick={() => setDraft(s)}><Tinted cat={s} size={16} />{s.name}</button>)}
+              <button type="button" className="pill clear" aria-label={`加${title}的分類`} onClick={() => setDraft(make({ kind }))}><Icon name="plus" size={16} width={1.6} />加</button></div>
+          </Panel>
+        ))}
         <button type="button" className="add-row" onClick={() => setDraft(make({ bucket: 'daily' }))}><Icon name="plus" size={18} width={1.6} />加一個大分類</button>
       </div>
       <Sheet open={!!draft} onClose={() => setDraft(null)} title={draft?.createdAt ? '改分類' : draft?.parentId ? '加小分類' : '加分類'}>{draft && <Editor key={draft.id} book={book} first={draft} onDone={() => setDraft(null)} />}</Sheet>
@@ -83,7 +85,7 @@ function Editor({ book, first, onDone }: { book: Book; first: Category; onDone: 
   );
 }
 
-const ICONS = ['food/meal', 'food/tea', 'food/dine', 'food/cafe', 'food/sweet', 'food/bar', 'move', 'move/taxi', 'move/rail', 'goods/clean', 'goods/house', 'wear', 'wear/shoes', 'wear/hair', 'gear/device', 'fun/live', 'fun/game', 'fun/film', 'learn', 'learn/score', 'health', 'health/drug', 'gift', 'gift/donate', 'trip', 'trip/stay', 'home', 'home/utility', 'bill', 'bill/insure', 'subs', 'other'];
+const ICONS = ['food/meal', 'food/tea', 'food/dine', 'food/cafe', 'food/sweet', 'food/bar', 'move', 'move/taxi', 'move/rail', 'goods/clean', 'goods/house', 'wear', 'wear/shoes', 'wear/hair', 'gear/device', 'fun/live', 'fun/game', 'fun/film', 'learn', 'learn/score', 'health', 'health/drug', 'gift', 'gift/donate', 'trip', 'trip/stay', 'home', 'home/utility', 'bill', 'bill/insure', 'subs', 'invest', 'stash', 'other'];
 const IconChoice = ({ d, set }: { d: Category; set: (more: Partial<Category>) => void }) => (
   <div role="group" aria-label="圖示" className="icon-grid">
     {ICONS.map((id) => <button key={id} type="button" className="round" aria-label={id} aria-pressed={d.icon === id} style={{ color: hue({ id }) }} onClick={() => set({ icon: id })}><CategoryIcon cat={{ id, icon: id }} size={20} /></button>)}

@@ -70,6 +70,15 @@ export function suggest(entries: Entry[], text: string, now: Day, limit = 6): Su
     });
 }
 
+/** 存到哪裡: what was put aside before, the latest first, and what is planned. */
+export function savingNames(book: Book, now: Day, limit = 6): { note: string; categoryId: string }[] {
+  const was = book.entries.filter((e) => !e.deleted && e.kind === 'saving' && e.note.trim()).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+  const planned = book.recurring.filter((r) => !r.deleted && r.kind === 'saving' && (!r.end || r.end >= now)).map((r) => ({ note: r.name, categoryId: r.categoryId }));
+  const by = new Map<string, { note: string; categoryId: string }>();
+  for (const { note, categoryId } of [...was, ...planned]) if (!by.has(fold(note))) by.set(fold(note), { note: note.trim(), categoryId });
+  return [...by.values()].slice(0, limit);
+}
+
 /** 這筆花在哪裡: for a payment that came without a name. What cost the same before comes first, then what is recorded most. */
 export function namesFor(e: Entry, book: Book, now: Day, limit = 6): Suggestion[] {
   const past = relevant(byHand(book, now), book.categories, false).filter((x) => x.id !== e.id && (!x.paymentId || !e.paymentId || x.paymentId === e.paymentId));

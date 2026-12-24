@@ -24,13 +24,13 @@
   --glass-edge: rgba(255, 255, 255, .55); --dim: rgba(23, 25, 27, .24); --tint: 11%;
   --c-food: #C24E16; --c-learn: #7C6200; --c-move: #1B66B8; --c-health: #C32B2B; --c-goods: #1B7F57; --c-gear: #4A5D75; --c-wear: #B02F8C; --c-gift: #C93A60;
   --c-fun: #6A48C8; --c-trip: #0C7C93; --c-home: #3F51B5; --c-bill: #8A5830; --c-subs: #8B3FB0; --c-other: #646C76; --c-salary: #1B7F57; --c-bonus: #C24E16;
-  --c-aid: #C93A60; --c-prize: #6A48C8; --c-in: #4A5D75;
+  --c-aid: #C93A60; --c-prize: #6A48C8; --c-in: #4A5D75; --c-invest: #0C7C93; --c-stash: #C93A60;
 }
 [data-theme='dark'][data-look], [data-theme='dark'] [data-look] {
   --on-hue: #121415; --on-over: #1C0C08; --glass-edge: rgba(255, 255, 255, .1); --dim: rgba(0, 0, 0, .5); --tint: 17%;
   --c-food: #F29A66; --c-learn: #D9BC4E; --c-move: #7FB6F2; --c-health: #F48A80; --c-goods: #63CB9D; --c-gear: #A3B5CC; --c-wear: #EE86CF; --c-gift: #F58AA6;
   --c-fun: #AE97F5; --c-trip: #5CC6DA; --c-home: #98A6F5; --c-bill: #D9A878; --c-subs: #CF92EE; --c-other: #AEB6C0; --c-salary: #63CB9D; --c-bonus: #F29A66;
-  --c-aid: #F58AA6; --c-prize: #AE97F5; --c-in: #A3B5CC;
+  --c-aid: #F58AA6; --c-prize: #AE97F5; --c-in: #A3B5CC; --c-invest: #5CC6DA; --c-stash: #F58AA6;
 }
 
 /* 霧: fog. Ink on cool grey. */
@@ -97,7 +97,7 @@
 [data-look='katsuji'], [data-theme='dark'][data-look='katsuji'], [data-theme='dark'] [data-look='katsuji'] {
   --c-food: var(--ink); --c-learn: var(--ink); --c-move: var(--ink); --c-health: var(--ink); --c-goods: var(--ink); --c-gear: var(--ink); --c-wear: var(--ink);
   --c-gift: var(--ink); --c-fun: var(--ink); --c-trip: var(--ink); --c-home: var(--ink); --c-bill: var(--ink); --c-subs: var(--ink); --c-other: var(--ink);
-  --c-salary: var(--ink); --c-bonus: var(--ink); --c-aid: var(--ink); --c-prize: var(--ink); --c-in: var(--ink); --on-hue: var(--inverse); --glass-edge: var(--ink);
+  --c-salary: var(--ink); --c-bonus: var(--ink); --c-aid: var(--ink); --c-prize: var(--ink); --c-in: var(--ink); --c-invest: var(--ink); --c-stash: var(--ink); --on-hue: var(--inverse); --glass-edge: var(--ink);
 }
 [data-look='katsuji'] .chip { background: currentColor; }
 [data-look='katsuji'] .chip .icon { color: var(--inverse); }

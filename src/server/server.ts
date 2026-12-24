@@ -31,6 +31,7 @@ export const INSTRUCTIONS = `ゆくえ is the user's own bookkeeping app (Taiwan
 - Answer questions with overview, analyse and list_entries. Do not guess numbers.
 - 還能花 is the monthly total (每月總額), or the income when none is set, less 固定花費, 年繳預留 and 旅遊基金, less daily spending. Below zero it is called 超支: say by how much the month went over, and leave out what is left for today.
 - amount is only what the user spent on themselves. If they paid for others too (幫別人墊), put that part in fronted, with who it was for if they say so. It is not spending, and what comes back is not income: set returned_on. The fee for paying abroad is taken on the whole payment and is the user's own.
+- Money put aside, such as 定期定額 of a fund or a deposit, is kind saving (存下來): not spending, not income, and no part of 還能花. When some is sold or taken out, record it as a saving with taken_back true. The app keeps no prices, holdings or profit.
 - Ways to pay are 現金 and credit cards. LINE Pay, Apple Pay and the like count as the credit card.
 - 水電瓦斯 differs each time, so it is daily spending, not a fixed cost.
 - Before changing or deleting many entries, say what will change and how many. undo_last puts the last change back.

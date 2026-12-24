@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { spentByMonth } from '../core/analyse.ts';
-import { budgetFor, categoryUse, dailyUse, summarize, travelUse, type CategoryUse, type Summary } from '../core/budget.ts';
+import { budgetFor, categoryUse, dailyUse, spare, summarize, travelUse, type CategoryUse, type Summary } from '../core/budget.ts';
 import { bigOf, bucketsOf } from '../core/categories.ts';
 import { addMonths, dayOf, daysInMonth, monthOf } from '../core/dates.ts';
 import { cost, sum } from '../core/money.ts';
@@ -25,6 +25,18 @@ export function Split({ s }: { s: Summary }) {
       <div className="split-bar" aria-hidden="true">{parts.map(([k]) => <span key={k} className={`p-${k}`} style={{ flexGrow: Math.max(0, s[k]) }} />)}</div>
       <div className="split-list">{parts.map(([k, name]) => <span key={k}><i className={`p-${k}`} /><span className="sub">{name}</span><b>{whole(s[k])}</b></span>)}</div>
       {s.daily < 0 && <p className="note">{parts.filter(([k]) => k !== 'daily').map((x) => x[1]).join('、')}加起來，就比總額多 {whole(-s.daily)} 元。</p>}
+    </Panel>
+  );
+}
+
+/** 收入夠嗎: whether what comes in covers the budget and what is put aside. Shown once something is. */
+function Enough({ book, s }: { book: Book; s: Summary }) {
+  const left = spare(book, s);
+  if (left === null || !s.saving) return null;
+  const parts = [['收入', s.income], ['預算', -s.plan], [s.saving < 0 ? '拿回來' : '存下來', -s.saving]] as const;
+  return (
+    <Panel title="收入夠嗎" note={`${left < 0 ? '不夠' : '還剩'} ${whole(Math.abs(left))} 元`}>
+      <div className="thirds">{parts.map(([name, n]) => <span key={name}><span className="sub">{name}</span><b>{n < 0 ? '−' : ''}{whole(Math.abs(n))}</b></span>)}</div>
     </Panel>
   );
 }
@@ -64,7 +76,7 @@ export function Budget() {
   );
   return (
     <>
-      {desk ? <div className="cols-2"><div className="col">{hero}<Split s={s} /></div>{list}</div> : <div className="col">{hero}<Split s={s} />{list}</div>}
+      {desk ? <div className="cols-2"><div className="col">{hero}<Split s={s} /><Enough book={book} s={s} /></div>{list}</div> : <div className="col">{hero}<Split s={s} /><Enough book={book} s={s} />{list}</div>}
       <Sheet open={!!editing} onClose={() => setEditing(false)} title="每個月的預算">{editing && <Targets book={book} now={now} s={s} fine={editing === 'fine'} onDone={() => setEditing(false)} />}</Sheet>
       <TripSheet open={fund} onClose={() => setFund(false)} s={s} book={book} now={now} />
     </>

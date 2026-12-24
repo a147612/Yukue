@@ -233,6 +233,31 @@ describe('MCP', () => {
     expect(changed.text).toContain('房租 21,000, 每 1 個月 5 日, auto');
   });
 
+  it('keeps 存下來 apart from spending and income, and knows what came back', async () => {
+    const free = /還能花 [\d,]+\./.exec((await tool('overview')).text)![0];
+    const made = await tool('save_recurring', { name: '小樹基金', kind: 'saving', amount: 5000, every: 'month', day: 1, start: '2026-01-01' });
+    expect(made.text).toMatch(/^Added 小樹基金 5,000, 每 1 個月 1 日, ask/);
+    expect((await tool('get_setup')).text).toContain('小樹基金 5,000, 存下來, 每 1 個月 1 日, ask, 投資');
+    const added = await tool('add_entries', { entries: [{ name: '小樹基金', amount: 4731, kind: 'saving' }, { name: '小樹基金', amount: 1000, kind: 'saving', taken_back: true }, { name: '定存', amount: 200, kind: 'saving', category: '存款' }] });
+    expect(added.text).toContain('4,731 小樹基金 [投資, 支付方式沒記, 存下來]');
+    expect(added.text).toContain('1,000 小樹基金 [投資, 支付方式沒記, 拿回來]');
+    await tool('set_targets', { total: 55000 });
+    const { text } = await tool('overview');
+    expect(text).toContain('存下來 3,931 (put in 4,931, taken back 1,000)');
+    expect((await tool('list_entries', { kind: 'saving' })).text).toContain('3 entries, 支出 0, 收入 0, 存下來 3,931');
+    expect((await tool('analyse', { kind: 'saving', by: 'name', from: '2026-12-01' })).text).toContain('小樹基金: 3,731 (2, 95%)');
+    await tool('set_targets', { total: null });
+    expect((await tool('overview')).text).toContain(free);
+
+    const back = entries().map((r) => get(r.id)!).find((e) => e.back)!;
+    await tool('update_entries', { changes: [{ id: back.id, amount: 1500 }] });
+    expect(get(back.id)).toMatchObject({ amount: 1500, back: true });
+    await tool('update_entries', { changes: [{ id: back.id, taken_back: false }] });
+    expect(get(back.id)).not.toHaveProperty('back');
+    expect((await tool('add_entries', { entries: [{ name: '雞肉飯', amount: 1, taken_back: true }] })).bad).toBe(true);
+    expect((await tool('add_entries', { entries: [{ name: '雞肉飯', amount: 1, kind: 'savings' }] })).bad).toBe(true);
+  });
+
   it('moves entries on when their category goes', async () => {
     await tool('save_category', { category: '餐飲/飯麵便當', delete: true });
     expect(get('a')).toMatchObject({ categoryId: 'food' });

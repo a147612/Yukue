@@ -1,3 +1,4 @@
+import { SAVING_NAMES } from './categories.ts';
 import { findRecurring, pairs } from './findRecurring.ts';
 import { sum } from './money.ts';
 import type { AnyRecord, Change, Kind } from './rows.ts';
@@ -66,6 +67,12 @@ export function tidy(b: Book): Change[] {
   add('food/bbq', '燒肉', small('food/dine'));
   add('food/night', '夜市小吃', small('food/fried'));
   add('fun/activity', '體驗活動', small('fun/party'));
+
+  // 存下來 came with 0.7. Its categories are a list of their own, so where they stand among the others says nothing.
+  const other = b.categories.find((c) => c.id === 'other');
+  if (other) SAVING_NAMES.forEach(([id, name], i) => {
+    if (!b.categories.some((c) => c.id === id)) out.set(`category ${id}`, { kind: 'category', rec: { id, name, kind: 'saving', sortOrder: 1000 + i, createdAt: other.createdAt, updatedAt: other.createdAt } });
+  });
 
   // 固定收支 found in imported records used to begin after the last of them, and went on even when the bill had stopped.
   const early = b.recurring.filter((r) => !r.deleted && r.createdAt < V2 && r.updatedAt < V2 && r.categoryId !== 'home/utility' && r.rule.every === 'month');

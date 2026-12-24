@@ -12,11 +12,12 @@ const cell = (x: string | number): string => { const s = String(x); return /[",\
 export function toCsv(b: Book): string {
   const names = new Map(b.categories.map((c) => [c.id, c.name])), ways = new Map(b.payments.map((p) => [p.id, p.name])), big = bigOf(b.categories);
   const head = ['日期', '時間', '類型', '金額', '大分類', '小分類', '名稱', '支付方式', '來源', '其中國外手續費', '幫別人墊', '墊給誰'];
+  const kinds = { expense: '支出', income: '收入', saving: '存下來' };
   const from = { manual: '手動', import: '匯入', recurring: '固定收支', notice: '通知', claude: 'Claude' };
   const rows = b.entries.filter((e) => !e.deleted).sort(newestFirst).map((e) => {
     const up = big.get(e.categoryId) ?? e.categoryId;
     return [
-      e.date, e.time ?? '', e.kind === 'expense' ? '支出' : '收入', e.amount, names.get(up) ?? '', up === e.categoryId ? '' : names.get(e.categoryId) ?? '', e.note,
+      e.date, e.time ?? '', e.back ? '拿回來' : kinds[e.kind], e.amount, names.get(up) ?? '', up === e.categoryId ? '' : names.get(e.categoryId) ?? '', e.note,
       (e.paymentId && ways.get(e.paymentId)) || '', from[e.source], e.fee ?? '', frontedIn(e) || '', (e.fronted ?? []).map((f) => `${f.person ?? '沒寫是誰'} ${f.amount}${f.returnedOn ? '（還了）' : ''}`).join('、'),
     ];
   });

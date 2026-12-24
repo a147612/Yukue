@@ -17,7 +17,7 @@ import { dayLong, dayName, dayNear, monthLong, newestFirst, WEEK, whole, yuan } 
 import { calm, useDesk, useToday } from '../ui/hooks.ts';
 import { MARKS, markOf, steps } from '../ui/marks.ts';
 import { useLook } from '../ui/theme.ts';
-import { Chip, cx, LinkRow, Panel } from '../ui/parts.tsx';
+import { Chip, cx, LinkRow, money, MoneyInput, Panel } from '../ui/parts.tsx';
 import { Tinted } from '../ui/pickers.tsx';
 import { say } from '../ui/toast.ts';
 import { Split } from './Budget.tsx';
@@ -113,12 +113,14 @@ function Where({ entry, book, now, note, onNote, onEnter, onPick }: { entry: Ent
   );
 }
 
-/** 等你確認: planned items that ask first. */
+/** 等你確認: planned items that ask first. What was put aside is never quite the planned sum, so its amount is typed right here, and it comes first: 全部記下 further down does not ask. */
 function Pending({ book, now }: { book: Book; now: Day }) {
   const [gone, setGone] = useState<Record<string, 'yes' | 'no'>>({});
-  const list = useMemo(() => due(book.recurring, book.entries, now).ask.toReversed(), [book, now]);
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const list = useMemo(() => due(book.recurring, book.entries, now).ask.toReversed().sort((a, b) => +(b.item.kind === 'saving') - +(a.item.kind === 'saving')), [book, now]);
   const cats = new Map(book.categories.map((c) => [c.id, c]));
   const keyOf = (d: Due) => `${d.item.id} ${d.date}`;
+  const amountOf = (d: Due) => money(typed[keyOf(d)] ?? String(d.item.amount));
   if (!list.length) return null;
 
   const answer = (ds: Due[], yes: boolean) => {
@@ -127,27 +129,32 @@ function Pending({ book, now }: { book: Book; now: Day }) {
       const at = stamp();
       // Several days of one item go into one change of that item.
       const changes: Change[] = yes
-        ? ds.map((d) => ({ kind: 'entry', rec: entryFor(d, at) }))
+        ? ds.map((d) => ({ kind: 'entry', rec: entryFor(d, at, amountOf(d)) }))
         : [...Map.groupBy(ds, (d) => d.item)].map(([item, xs]) => ({ kind: 'recurring', rec: { ...item, skipped: [...(item.skipped ?? []), ...xs.map((x) => x.date)].filter((d) => d > addDays(now, -120)) } }));
       const { undo } = save(changes);
       setGone({});
       const what = ds.length > 1 ? `${ds.length} 筆` : ds[0].item.name;
-      say(yes ? `記下了，${what} ${yuan(sum(ds.map((d) => d.item.amount)))} 元` : `略過了 ${what}`, undo);
+      say(yes ? `記下了，${what} ${yuan(sum(ds.map(amountOf)))} 元` : `略過了 ${what}`, undo);
     }, calm() ? 0 : 460);
   };
   const shown = list.slice(0, 3), rest = list.slice(3);
   return (
     <section aria-label="等你確認" className="pending">
       {shown.map((d) => {
-        const g = gone[keyOf(d)];
+        const g = gone[keyOf(d)], saving = d.item.kind === 'saving';
         return (
           <div key={keyOf(d)} className={cx('ask', g && `ask-${g}`)}>
             <button type="button" className="ask-body" onClick={() => openEntry({ is: 'due', due: d })}>
               <Chip cat={cats.get(d.item.categoryId)} size={40} icon={21} />
-              <span className="row-main"><span>{d.item.name}　{yuan(d.item.amount)} 元</span><span className="sub">{dayNear(d.date, now)}，要記嗎？</span></span>
+              <span className="row-main"><span>{d.item.name}{!saving && `　${yuan(d.item.amount)} 元`}</span><span className="sub">{dayNear(d.date, now)}，{saving ? '實際扣了多少？' : '要記嗎？'}</span></span>
             </button>
             <button type="button" className="round big soft" aria-label={`略過 ${d.item.name}`} disabled={!!g} onClick={() => answer([d], false)}><Icon name="close" size={18} width={1.6} /></button>
-            <button type="button" className="round big ink" aria-label={`記下 ${d.item.name}`} disabled={!!g} onClick={() => answer([d], true)}>{g === 'yes' ? <Tick size={20} /> : <Icon name="check" size={20} width={1.9} />}</button>
+            <button type="button" className="round big ink" aria-label={`記下 ${d.item.name}`} disabled={!!g || amountOf(d) <= 0} onClick={() => answer([d], true)}>{g === 'yes' ? <Tick size={20} /> : <Icon name="check" size={20} width={1.9} />}</button>
+            {saving && (
+              <form className="ask-where" onSubmit={(e) => { e.preventDefault(); if (!g && amountOf(d) > 0) answer([d], true); }}>
+                <label className="field sum-field"><MoneyInput label={`${d.item.name}實際扣了多少`} placeholder={yuan(d.item.amount)} value={typed[keyOf(d)] ?? String(d.item.amount)} onChange={(v) => setTyped((x) => ({ ...x, [keyOf(d)]: v }))} /><span className="sub">元</span></label>
+              </form>
+            )}
           </div>
         );
       })}

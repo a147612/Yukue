@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { fold } from '../core/text.ts';
-import { cost, paidOut, sum } from '../core/money.ts';
+import { aside, cost, paidOut, sum } from '../core/money.ts';
 import { useBook } from '../data/store.ts';
 import { dayNear, newestFirst, whole, yuan } from '../ui/format.ts';
 import { useToday } from '../ui/hooks.ts';
@@ -20,13 +20,15 @@ export function Search() {
       return want.every((w) => all.includes(w));
     }).sort(newestFirst);
   }, [book.entries, cats, text]);
+  const spent = list.filter((e) => e.kind === 'expense'), saved = list.filter((e) => e.kind === 'saving');
+  const totals = [(spent.length > 0 || !saved.length) && `花了 ${whole(sum(spent.map(cost)))} 元`, saved.length > 0 && `存下來 ${whole(sum(saved.map(aside)))} 元`].filter(Boolean).join('，');
   return (
     <>
       <TopBar title="找紀錄" />
       <div className="page-cols one">
         <input className="field" type="search" aria-label="找紀錄" placeholder="名字、分類、金額或日期" value={text} onChange={(e) => setText(e.target.value)} autoFocus autoComplete="off" enterKeyHint="search" />
         {text.trim() && (
-          <Panel title={list.length ? `${yuan(list.length)} 筆` : '沒有找到'} note={list.length ? `花了 ${whole(sum(list.filter((e) => e.kind === 'expense').map(cost)))} 元` : ''}>
+          <Panel title={list.length ? `${yuan(list.length)} 筆` : '沒有找到'} note={list.length ? totals : ''}>
             {list.slice(0, 200).map((e) => <EntryRow key={e.id} e={e} cat={cats.get(e.categoryId)} date={dayNear(e.date, now)} />)}
             {list.length > 200 && <p className="none">只列出最近 200 筆，多打幾個字可以找得更準</p>}
           </Panel>

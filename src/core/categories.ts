@@ -26,6 +26,8 @@ export const EXPENSE_TREE: Big[] = [
   { id: 'other', name: '其他', bucket: 'daily', small: [] },
 ];
 export const INCOME_NAMES: [id: string, name: string][] = [['salary', '薪資'], ['bonus', '獎金'], ['aid', '補助'], ['prize', '中獎'], ['in', '其他收入']];
+/** 存下來. Added to the books of earlier versions by tidy.ts. */
+export const SAVING_NAMES: [id: string, name: string][] = [['invest', '投資'], ['stash', '存款']];
 
 /** The categories a new book starts with. */
 export function starterCategories(at: number): Category[] {
@@ -38,6 +40,7 @@ export function starterCategories(at: number): Category[] {
       ...b.small.map(([id, name, bucket]) => make(`${b.id}/${id}`, name, { parentId: b.id, ...(bucket && { bucket }) })),
     ]),
     ...INCOME_NAMES.map(([id, name]) => make(id, name, { kind: 'income' })),
+    ...SAVING_NAMES.map(([id, name]) => make(id, name, { kind: 'saving' })),
   ];
 }
 

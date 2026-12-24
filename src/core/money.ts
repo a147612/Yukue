@@ -10,6 +10,9 @@ export function sum(xs: Iterable<number>): number {
 /** For sums over entries. */
 export const cost = (e: Entry): number => e.amount;
 
+/** What an entry adds to what is put aside: less than nothing when it was taken back. */
+export const aside = (e: Entry): number => (e.back ? -e.amount : e.amount);
+
 /** All that an entry holds of 幫別人墊, back already or not. */
 export const frontedIn = (e: { fronted?: Fronted[] }): number => sum((e.fronted ?? []).map((f) => f.amount));
 /** What went through the card or out of the purse: my part, and what someone else pays for. */

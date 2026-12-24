@@ -5,7 +5,7 @@ import { today } from '../core/dates.ts';
 import { frontedIn } from '../core/money.ts';
 import { byHand } from '../core/owner.ts';
 import { entryFor, type Due } from '../core/recurring.ts';
-import { namesFor, suggest } from '../core/suggest.ts';
+import { namesFor, savingNames, suggest } from '../core/suggest.ts';
 import { fold } from '../core/text.ts';
 import type { Day, Entry } from '../core/types.ts';
 import { getBook, newId, save, stamp, useBook } from '../data/store.ts';
@@ -13,13 +13,15 @@ import { Icon, Tick } from '../ui/Icons.tsx';
 import { clock, dayNear, yuan } from '../ui/format.ts';
 import { calm } from '../ui/hooks.ts';
 import { cleanMoney, cx, group, money, MoneyInput, Seg, SureButton } from '../ui/parts.tsx';
-import { CategoryPicker, livePayments, Tinted } from '../ui/pickers.tsx';
+import { bigs, CategoryPicker, livePayments, Tinted } from '../ui/pickers.tsx';
 import { say } from '../ui/toast.ts';
 import { costOf, farFrom, NEAR, PayRow, type Far } from './Abroad.tsx';
 import { ForOthers, frontedFrom, partsFrom, type Part } from './ForOthers.tsx';
 
 interface Draft extends Far {
   kind: Entry['kind'];
+  /** 拿回來 of what was put aside. */
+  back: boolean;
   /** As typed: without the fee for paying abroad, unless `inside` says so, and with what was paid for others. */
   amount: string;
   /** 幫別人墊. Empty: all of it was mine. */
@@ -41,9 +43,9 @@ const lastPayment = (): string | null => {
   return (ps.find((p) => p.id === last) ?? ps[0])?.id ?? null;
 };
 const blank = (date: Day = today()): Draft =>
-  ({ ...NEAR, kind: 'expense', amount: '', others: [], note: '', categoryId: null, picked: false, paymentId: lastPayment(), date, time: clock(), timed: false });
+  ({ ...NEAR, kind: 'expense', back: false, amount: '', others: [], note: '', categoryId: null, picked: false, paymentId: lastPayment(), date, time: clock(), timed: false });
 const from = (e: Entry): Draft => ({
-  ...farFrom(e), others: partsFrom(e), kind: e.kind, note: e.note, categoryId: e.categoryId,
+  ...farFrom(e), others: partsFrom(e), kind: e.kind, back: !!e.back, note: e.note, categoryId: e.categoryId,
   // A notification that named no shop leaves the category open too.
   picked: !(e.check && e.categoryId === 'other'), paymentId: e.paymentId, date: e.date,
   time: e.time ?? '', timed: !!e.time,
@@ -60,7 +62,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
   const busy = useRef(false);
   const set = (more: Partial<Draft>) => setD((x) => ({ ...x, ...more }));
   const now = today();
-  const expense = d.kind === 'expense';
+  const expense = d.kind === 'expense', saving = d.kind === 'saving', back = saving && d.back;
   const onTrip = d.categoryId?.startsWith('trip') ?? false;
   const payment = expense ? book.payments.find((p) => p.id === d.paymentId) : undefined;
   const likely = useMemo(() => likelyAbroad(book, d), [book, d]);
@@ -74,18 +76,23 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
     return list.filter((s) => !(fold(s.note) === fold(d.note) && (entry || s.amount === amount)));
   }, [book, now, expense, entry, due, d.note, amount, onTrip]);
 
+  const kept = useMemo(() => (saving && !due ? savingNames(book, now).filter((s) => fold(s.note) !== fold(d.note)) : []), [book, now, saving, due, d.note]);
+
   const cats = useMemo(() => new Map(book.categories.map((c) => [c.id, c])), [book.categories]);
   const rename = (note: string) => {
     const more: Partial<Draft> = { note };
     if (!d.picked && note.trim()) {
-      more.categoryId = (expense ? categoryFor(note, book.entries, book.categories) : learned(book.entries).get(`income ${fold(note)}`)) ?? entry?.categoryId ?? null;
+      more.categoryId = (expense ? categoryFor(note, book.entries, book.categories) : learned(book.entries).get(`${d.kind} ${fold(note)}`)) ?? entry?.categoryId ?? (saving ? d.categoryId : null);
     }
     set(more);
   };
+  // Nearly always the same one of two or three, so the first is there already.
+  const turn = (kind: Entry['kind']) => set({ kind, back: false, categoryId: kind === 'saving' ? bigs(book.categories, kind)[0]?.id ?? null : null, picked: false });
   // A fee typed for one amount says nothing about the next.
   const type = (amount: string) => set({ amount, fee: null });
   const press = (k: string) => type(k === '⌫' ? d.amount.slice(0, -1) : cleanMoney(d.amount + k));
 
+  const ask = expense ? '花在哪裡' : back ? '從哪裡拿回來' : saving ? '存到哪裡' : '從哪裡來';
   const missing = money(d.amount) <= 0 ? '輸入金額' : others > money(d.amount) ? '墊的比整筆還多' : !d.categoryId ? '選一個分類' : null;
 
   const submit = () => {
@@ -99,6 +106,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
     if (cost.fee !== undefined) rec.fee = cost.fee; else delete rec.fee;
     if (cost.covered) rec.covered = cost.covered; else delete rec.covered;
     if (fronted.length) rec.fronted = fronted; else delete rec.fronted;
+    if (back) rec.back = true; else delete rec.back;
     delete rec.check;
     // A bucket set for the old category would hold the entry in the wrong place.
     if (entry?.bucket && !entry.recurringId && entry.categoryId !== rec.categoryId) delete rec.bucket;
@@ -124,7 +132,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
   return (
     <form className="entry-form" data-draft={(!entry && !due && (d.amount || d.note)) || undefined} onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <div className="entry-top">
-        <Seg label="支出或收入" options={[{ id: 'expense', name: '支出' }, { id: 'income', name: '收入' }]} value={d.kind} onChange={(kind) => set({ kind, categoryId: null, picked: false })} />
+        <Seg label="支出、收入或存下來" options={[{ id: 'expense', name: '支出' }, { id: 'income', name: '收入' }, { id: 'saving', name: '存下來' }]} value={d.kind} onChange={turn} />
         <span className="when">
           <label className="when-pill">{dayNear(d.date, now)}<input type="date" aria-label="日期" value={d.date} onChange={(e) => e.target.value && set({ date: e.target.value })} /></label>
           <label className="when-pill">{d.timed || d.date === now ? d.time || '時間' : '時間'}<input type="time" aria-label="時間" value={d.time} onChange={(e) => set({ time: e.target.value, timed: !!e.target.value })} /></label>
@@ -132,6 +140,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
       </div>
       <div className={cx('amount', split && 'whole', d.amount.length > 5 && 'long')}>
         {expense && <button type="button" className="pill" aria-pressed={split} onClick={() => set({ others: split ? [] : [{ person: '', amount: '' }], fee: null })}>幫別人墊</button>}
+        {saving && <button type="button" className="pill" aria-pressed={back} onClick={() => set({ back: !back })}>拿回來</button>}
         {split && <span className="sub">整筆</span>}
         {keypad
           ? <output aria-label="金額" className={cx(!d.amount && 'empty')}><span key={d.amount}>{group(d.amount) || '0'}</span></output>
@@ -139,7 +148,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
         <span className="sub">元</span>
       </div>
       {split && <ForOthers whole={money(d.amount)} parts={d.others} saved={!!entry} onChange={(next) => set({ others: next, ...(frontedIn({ fronted: frontedFrom(next) }) !== others && { fee: null }) })} />}
-      <input className="field" aria-label={expense ? '花在哪裡' : '從哪裡來'} placeholder={expense ? '花在哪裡？' : '從哪裡來？'} value={d.note} onChange={(e) => rename(e.target.value)} enterKeyHint="done" autoComplete="off" />
+      <input className="field" aria-label={ask} placeholder={`${ask}？`} value={d.note} onChange={(e) => rename(e.target.value)} enterKeyHint="done" autoComplete="off" />
       {ideas.length > 0 && (
         <div className="scroll-row ideas" aria-label={d.note ? '記過的' : '最常記的'}>
           {ideas.map((s) => (
@@ -147,6 +156,11 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
               <Tinted cat={cats.get(s.categoryId)} size={17} />{s.note}{!entry && <b>{yuan(s.amount)}</b>}
             </button>
           ))}
+        </div>
+      )}
+      {kept.length > 0 && (
+        <div className="scroll-row ideas" aria-label="存過的">
+          {kept.map((s) => <button key={s.note} type="button" className="pill" onClick={() => set({ note: s.note, categoryId: s.categoryId, picked: true })}><Tinted cat={cats.get(s.categoryId)} size={17} />{s.note}</button>)}
         </div>
       )}
       <CategoryPicker cats={book.categories} kind={d.kind} value={d.categoryId} onChange={(categoryId) => set({ categoryId, picked: true })} />

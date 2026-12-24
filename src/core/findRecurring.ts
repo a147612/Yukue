@@ -58,13 +58,13 @@ function bills(list: Entry[], unnamed: boolean): Entry[][] {
  * is offered as recurring items to confirm, never added without asking.
  */
 export function findRecurring(entries: Entry[], categories: Category[], minTimes = 3): Found[] {
-  const live = entries.filter((e) => !e.deleted);
+  const live = entries.filter((e) => !e.deleted && !e.back);
   const until = live.reduce((d, e) => (e.date > d ? e.date : d), '');
   const isBill = new Map([...bucketsOf(categories)].map(([id, b]) => [id, b === 'fixed']));
   const out: Found[] = [];
   for (const [categoryId, inCategory] of Map.groupBy(live, (e) => e.categoryId)) {
-    // Pay is like a bill: often without a name, and not the same sum each month.
-    const { kind } = inCategory[0], bill = kind === 'income' || (isBill.get(categoryId) ?? false);
+    // Pay is like a bill: often without a name, and not the same sum each month. So is what is put aside.
+    const { kind } = inCategory[0], bill = kind !== 'expense' || (isBill.get(categoryId) ?? false);
     for (const all of bills(inCategory, bill)) {
       // A one-off top-up under the same name is not part of the usual amount.
       const middle = median(all.map((e) => e.amount));

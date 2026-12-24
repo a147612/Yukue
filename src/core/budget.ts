@@ -1,9 +1,9 @@
 import { bigOf } from './categories.ts';
 import { addDays, addMonths, dayIn, dayOf, dayRange, daysInMonth, isWeekend, monthIndex, monthOf } from './dates.ts';
-import { cost, sum } from './money.ts';
+import { aside, cost, sum } from './money.ts';
 import { itemOf, placer, stillDue } from './owner.ts';
 import { isOn, monthsCovered, open } from './recurring.ts';
-import type { Book, Budget, Day, Month } from './types.ts';
+import type { Book, Budget, Day, EntryKind, Month } from './types.ts';
 
 /** The targets for a month: its own, or the latest ones set before it. */
 export function budgetFor(budgets: Budget[], m: Month): Budget | undefined {
@@ -23,7 +23,9 @@ export interface Summary {
   travelBefore: number;
   /** What trips took this month. It is paid from the travel fund, so it is not in `spent`. */
   travelSpent: number;
-  /** What is left for daily spending once the three above are taken off. */
+  /** 存下來 this month, less what was taken back. It is taken off nothing here: see spare. */
+  saving: number;
+  /** What is left for daily spending once fixed, reserve and travel are taken off. */
   daily: number;
   spent: number;
   /** 這個月還能花. Below zero once overspent, which is shown as 超支 (see isOver). */
@@ -38,6 +40,9 @@ export interface Summary {
 
 /** 超支: the month went over what was set. What is left today says nothing then. */
 export const isOver = (s: Summary): boolean => s.plan > 0 && Math.round(s.remain) < 0;
+
+/** 收入扣掉預算和存下來: what the month has left, below zero when it takes more than comes in. Null without a total, since the budget is all of the income then. */
+export const spare = (b: Book, s: Summary): number | null => (budgetFor(b.budgets, s.month)?.total && s.income > 0 ? sum([s.income, -s.plan, -s.saving]) : null);
 
 const live = (b: Book, m: Month) => b.entries.filter((e) => !e.deleted && monthOf(e.date) === m);
 
@@ -97,16 +102,17 @@ export function summarize(b: Book, now: Day, weekend = weekendWeight(b, now), m:
   // Planned items: what was recorded, and the usual amount for days still to come.
   // A day that was skipped, or whose record was deleted, costs nothing.
   const ahead = open(items, b.entries, `${m}-01`, dayIn(m, 31));
-  const planned = (kind: 'expense' | 'income') => items
-    .filter((r) => r.kind === kind && !reserved.has(r.id) && (kind === 'income' || r.bucket === 'fixed'))
+  const planned = (kind: EntryKind) => items
+    .filter((r) => r.kind === kind && !reserved.has(r.id) && (kind !== 'expense' || r.bucket === 'fixed'))
     .flatMap((r) => [
-      ...entries.filter((e) => e.recurringId === r.id).map(cost),
+      ...entries.filter((e) => e.recurringId === r.id).map(kind === 'saving' ? aside : cost),
       ...ahead.filter((d) => d.item === r).map(() => r.amount),
     ]);
   const plannedIds = new Set(items.map((r) => r.id));
   const loose = entries.filter((e) => (!e.recurringId || !plannedIds.has(e.recurringId)) && !reserved.has(itemOf(b, e) ?? ''));
 
   const income = target?.income ?? sum([...planned('income'), ...loose.filter((e) => e.kind === 'income').map((e) => e.amount)]);
+  const saving = sum([...planned('saving'), ...loose.filter((e) => e.kind === 'saving').map(aside)]);
   const fixed = sum([
     ...planned('expense'),
     ...loose.filter((e) => e.kind === 'expense' && place(e) === 'fixed').map(cost),
@@ -132,7 +138,7 @@ export function summarize(b: Book, now: Day, weekend = weekendWeight(b, now), m:
   const pool = Math.max(0, sum([remain, todaySpent, ...later]));
   const days = rest.map((date) => ({ date, allowance: Math.floor((pool / units) * weight(date)) }));
   const todayAllowance = days[0]?.allowance ?? 0;
-  return { month: m, income, plan, fixed, reserve, travel, travelBefore: sum([travelLeft, travelSpent, -travel]), travelSpent, daily, spent, remain, todayAllowance, todaySpent, todayLeft: sum([todayAllowance, -todaySpent]), days };
+  return { month: m, income, plan, fixed, reserve, travel, travelBefore: sum([travelLeft, travelSpent, -travel]), travelSpent, saving, daily, spent, remain, todayAllowance, todaySpent, todayLeft: sum([todayAllowance, -todaySpent]), days };
 }
 
 export interface CategoryUse {

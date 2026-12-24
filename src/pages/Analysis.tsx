@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { byPayment, compare, compareYears, fixedCosts, frontedOver, often, sameDays, shares, spentByMonth, type MonthSpent, type Period, type Share } from '../core/analyse.ts';
+import { byPayment, compare, compareYears, fixedCosts, frontedOver, often, sameDays, savedOver, shares, spentByMonth, type MonthSpent, type Period, type Share } from '../core/analyse.ts';
 import { addMonths, monthOf } from '../core/dates.ts';
 import { dueIn, numberIn } from '../core/instalments.ts';
 import { sum } from '../core/money.ts';
@@ -45,7 +45,7 @@ export function Analysis() {
   const kinds = year ? <Piles months={months} here={here} onPick={(x) => { setM(x); setBy('month'); }} /> : <Heap x={months[0]} name={current ? '這個月' : at.name} />;
   const where = <Where key={p} book={book} at={at} />;
   const fixed = year ? <FixedYear book={book} at={at} /> : <Fixed book={book} m={m} />;
-  const rest = <><Often book={book} at={at} /><Paid book={book} at={at} /><ForOthers book={book} at={at} /></>;
+  const rest = <><Aside book={book} at={at} /><Often book={book} at={at} /><Paid book={book} at={at} /><ForOthers book={book} at={at} /></>;
   const versus = <Versus book={book} at={at} />;
   return desk
     ? <div className="cols-3 even"><div className="col">{hero}{kinds}{fixed}</div><div className="col">{where}</div><div className="col">{versus}{rest}</div></div>
@@ -249,6 +249,24 @@ function Often({ book, at: { p } }: { book: Book; at: View }) {
   return (
     <Panel title="最常花的">
       {list.map((x) => <div key={x.note} className="row"><Chip cat={cats.get(x.categoryId)} /><span className="row-main"><span>{x.note}</span><span className="sub">{x.count} 次，一次大約 {whole(x.total / x.count)}</span></span><span className="row-value">{whole(x.total)}</span></div>)}
+    </Panel>
+  );
+}
+
+/** 存下來: what was put aside, and how much that is of what came in. A month says how far the year is too. */
+function Aside({ book, at: { p, now } }: { book: Book; at: View }) {
+  const x = savedOver(book, p), cats = new Map(book.categories.map((c) => [c.id, c]));
+  if (!x.items.length) return null;
+  const year = p.length > 4 ? savedOver(book, p.slice(0, 4)) : null, more = year && sum(year.items.map((i) => i.count)) > sum(x.items.map((i) => i.count)) ? year : null;
+  const of = (s: typeof x) => (s.share === null ? '' : `收入的 ${percent(s.share)}%${s.since && s.since !== p ? `，從 ${monthName(s.since)}算起` : ''}`);
+  return (
+    <Panel title="存下來" note={of(x) || '沒有算進上面的花費'}>
+      {x.items.map((i) => (
+        <div key={i.name || i.categoryId} className="row"><Chip cat={cats.get(i.categoryId)} />
+          <span className="row-main"><span>{i.name || cats.get(i.categoryId)?.name}</span><span className="sub">{i.back ? `放進 ${whole(i.put)}，拿回來 ${whole(i.back)}` : `${i.count} 次`}</span></span><span className="row-value">{i.net < 0 ? '−' : ''}{whole(Math.abs(i.net))}</span>
+        </div>
+      ))}
+      {more && <div className="row total-row"><span className="row-main"><span>{now.startsWith(p.slice(0, 4)) ? '今年' : `${p.slice(0, 4)} 年`}一共</span><span className="sub">{of(more)}</span></span><span className="row-value">{more.net < 0 ? '−' : ''}{whole(Math.abs(more.net))}</span></div>}
     </Panel>
   );
 }

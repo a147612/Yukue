@@ -1,6 +1,6 @@
 import { bigOf } from './categories.ts';
 import { addMonths, dayIn, dayOf, monthOf } from './dates.ts';
-import { cost, frontedIn, paidOut, sum } from './money.ts';
+import { aside, cost, frontedIn, paidOut, sum } from './money.ts';
 import { billOf, placer, stillDue } from './owner.ts';
 import { fold } from './text.ts';
 import type { Book, Bucket, Day, Entry, Month } from './types.ts';
@@ -146,6 +146,30 @@ export function often(b: Book, p: Period, limit = 5): Often[] {
 export function frontedOver(b: Book, p: Period): { total: number; count: number } {
   const list = spentIn(b, p).filter((e) => e.fronted?.length);
   return { total: sum(list.map(frontedIn)), count: list.length };
+}
+
+export interface Saved {
+  /** What was put aside, what was taken back, and the difference. */
+  put: number;
+  back: number;
+  net: number;
+  /** Of what came in, from 0 up. Null when nothing came in or nothing is left of it. */
+  share: number | null;
+  /** The first month that has any, when that is later than the first of the period: income before it is left out of the share. */
+  since: Month | null;
+  items: { name: string; categoryId: string; count: number; put: number; back: number; net: number }[];
+}
+
+/** 存下來 in a month or a year. */
+export function savedOver(b: Book, p: Period): Saved {
+  const all = b.entries.filter((e) => !e.deleted && e.kind === 'saving'), list = all.filter((e) => e.date.startsWith(p));
+  const totals = (xs: Entry[]) => ({ put: sum(xs.filter((e) => !e.back).map(cost)), back: sum(xs.filter((e) => e.back).map(cost)), net: sum(xs.map(aside)) });
+  const start = all.reduce((m, e) => (monthOf(e.date) < m ? monthOf(e.date) : m), '9999-12'), since = start.startsWith(p) && start > monthsOf(p)[0] ? start : null;
+  const income = sum(b.entries.filter((e) => !e.deleted && e.kind === 'income' && e.date.startsWith(p) && e.date >= start).map(cost)), sums = totals(list);
+  const items = [...Map.groupBy(list, (e) => fold(e.note) || e.categoryId).values()]
+    .map((xs) => ({ name: xs.at(-1)!.note.trim(), categoryId: xs.at(-1)!.categoryId, count: xs.length, ...totals(xs) }))
+    .sort((x, y) => y.net - x.net);
+  return { ...sums, share: income > 0 && sums.net > 0 ? sums.net / income : null, since, items };
 }
 
 /** What went through each way to pay in a month or a year. null: not known. */
