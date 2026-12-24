@@ -10,7 +10,7 @@ type Big = { id: string; name: string; bucket: Bucket; small: Small[] };
  * from nothing end up with one set, and a rename keeps its records.
  */
 export const EXPENSE_TREE: Big[] = [
-  { id: 'food', name: '餐飲', bucket: 'daily', small: [['meal', '飯麵便當'], ['tea', '手搖飲'], ['dine', '餐廳'], ['hotpot', '火鍋'], ['light', '健康餐'], ['store', '超商超市'], ['snack', '滷味'], ['fried', '鹹酥雞'], ['fast', '速食炸雞'], ['cafe', '早餐咖啡'], ['sweet', '甜點零食'], ['drink', '箱裝飲料'], ['bar', '酒']] },
+  { id: 'food', name: '餐飲', bucket: 'daily', small: [['meal', '飯麵便當'], ['ramen', '拉麵'], ['tea', '手搖飲'], ['dine', '餐廳'], ['hotpot', '火鍋'], ['light', '健康餐'], ['store', '超商超市'], ['snack', '滷味'], ['fried', '鹹酥雞'], ['fast', '速食炸雞'], ['cafe', '早餐咖啡'], ['sweet', '甜點零食'], ['drink', '箱裝飲料'], ['bar', '酒']] },
   { id: 'move', name: '交通', bucket: 'daily', small: [['commute', '通勤'], ['taxi', '計程車'], ['rail', '高鐵台鐵']] },
   { id: 'goods', name: '日用品', bucket: 'daily', small: [['clean', '清潔衛生'], ['house', '居家用品'], ['misc', '雜貨']] },
   { id: 'wear', name: '服飾美容', bucket: 'daily', small: [['clothes', '衣服'], ['shoes', '鞋子'], ['care', '保養品'], ['hair', '剪髮']] },
@@ -58,7 +58,8 @@ export function bucketsOf(cats: Category[]): Map<string, Bucket> {
 const WORDS: Record<string, string> = {
   'food/meal': '飯 麵 便當 餃 粥 米粉 米粉湯 冬粉 粿 油飯 飯糰 羹 鍋貼 涼麵 意麵 牛肉湯 牛肉麵 小吃 外送 義大利麵 抄手 八方雲集',
   'food/tea': '茶 奶茶 綠茶 紅茶 青茶 鮮奶茶 奶蓋 珍奶 手搖 果汁 五十嵐 清心福全 可不可 麻古 迷客夏 得正 龜記 大苑子 comebuy coco都可 茶湯會 春水堂',
-  'food/dine': '餐廳 壽司 拉麵 牛排 排餐 燒肉 烤肉 韓式 泰式 越式 日式 印度 熱炒 居酒屋 鐵板燒 鰻魚飯 定食 吃到飽 自助餐廳 聚餐 壽司郎 藏壽司 爭鮮 すき家 瓦城 饗食天堂 大戶屋 福勝亭 丸龜',
+  'food/ramen': '拉麵 沾麵 つけ麵 ラーメン 一蘭 一風堂',
+  'food/dine': '餐廳 壽司 牛排 排餐 燒肉 烤肉 韓式 泰式 越式 日式 印度 熱炒 居酒屋 鐵板燒 鰻魚飯 定食 吃到飽 自助餐廳 聚餐 壽司郎 藏壽司 爭鮮 すき家 瓦城 饗食天堂 大戶屋 福勝亭 丸龜',
   'food/hotpot': '鍋 火鍋 麻辣鍋 小火鍋 壽喜燒 涮涮鍋 麻辣燙 鍋燒 薑母鴨 羊肉爐 石二鍋 築間 涮乃葉',
   'food/light': '健康餐 沙拉 舒肥 水煮餐 低卡',
   'food/store': '超商 超市 便利商店 茶葉蛋 販賣機 休息站 全家 7-11 711 小七 萊爾富 ok超商 全聯 家樂福 美廉社 lopia lawson',

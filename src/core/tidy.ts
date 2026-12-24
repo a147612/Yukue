@@ -1,7 +1,7 @@
 import { findRecurring, pairs } from './findRecurring.ts';
 import { sum } from './money.ts';
 import type { AnyRecord, Change, Kind } from './rows.ts';
-import type { Book, Entry, Payment } from './types.ts';
+import type { Book, Category, Entry, Payment } from './types.ts';
 
 // Brings records made by an earlier version, or put back from an old backup,
 // to how things are kept now. It gives the same result on every device and has
@@ -47,12 +47,17 @@ export function tidy(b: Book): Change[] {
   if (utility && !utility.deleted && !utility.bucket && utility.updatedAt < V2) put('category', utility, { ...utility, bucket: 'daily' });
   for (const r of b.recurring) if (!r.deleted && r.categoryId === 'home/utility' && r.bucket === 'fixed' && r.updatedAt < V2) put('recurring', r, { ...now('recurring', r), deleted: true });
 
-  // 滷味鹹酥雞 is two small categories now. The first keeps the records and the target; the second begins empty.
-  const both = b.categories.find((c) => c.id === 'food/snack');
-  if (both && !both.deleted && (both.name === '滷味鹹酥雞' || both.name === '滷味')) {
-    if (both.name !== '滷味') put('category', both, { ...both, name: '滷味' });
-    if (!b.categories.some((c) => c.id === 'food/fried')) out.set('category food/fried', { kind: 'category', rec: { id: 'food/fried', name: '鹹酥雞', kind: 'expense', parentId: 'food', sortOrder: both.sortOrder + 0.5, createdAt: both.createdAt, updatedAt: both.createdAt } });
-  }
+  // Small categories that came later begin empty, right after the one they were part of or are most like. One that was deleted stays away.
+  const add = (id: string, name: string, after: Category) => {
+    if (!b.categories.some((c) => c.id === id)) out.set(`category ${id}`, { kind: 'category', rec: { id, name, kind: 'expense', parentId: after.parentId, sortOrder: after.sortOrder + 0.5, createdAt: after.createdAt, updatedAt: after.createdAt } });
+  };
+  const small = (id: string) => b.categories.find((c) => c.id === id && !c.deleted);
+  // 滷味鹹酥雞 is two now. The first keeps the records and the target.
+  const both = small('food/snack');
+  if (both?.name === '滷味鹹酥雞') put('category', both, { ...both, name: '滷味' });
+  if (both?.name === '滷味鹹酥雞' || both?.name === '滷味') add('food/fried', '鹹酥雞', both);
+  const meal = small('food/meal');
+  if (meal) add('food/ramen', '拉麵', meal);
 
   // 固定收支 found in imported records used to begin after the last of them, and went on even when the bill had stopped.
   const early = b.recurring.filter((r) => !r.deleted && r.createdAt < V2 && r.updatedAt < V2 && r.categoryId !== 'home/utility' && r.rule.every === 'month');

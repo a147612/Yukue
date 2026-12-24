@@ -36,13 +36,22 @@ describe('records of an earlier version', () => {
     const before = starterCategories(1).filter((c) => c.id !== 'food/fried').map((c) => (c.id === 'food/snack' ? { ...c, name: '滷味鹹酥雞' } : c));
     const b = done(book({ categories: before, entries: [entry('2026-12-01', 90, { categoryId: 'food/snack' })] }));
     const food = b.categories.filter((c) => c.parentId === 'food').sort((x, y) => x.sortOrder - y.sortOrder).map((c) => c.name);
-    expect(food.slice(5, 9)).toEqual(['超商超市', '滷味', '鹹酥雞', '速食炸雞']);
+    expect(food.slice(6, 10)).toEqual(['超商超市', '滷味', '鹹酥雞', '速食炸雞']);
     expect(b.entries[0].categoryId).toBe('food/snack');
     expect(tidy(b)).toEqual([]);
     expect(tidy(book({}))).toEqual([]);
     // A name given by hand, or one that was deleted, stays that way.
     expect(tidy(book({ categories: before.map((c) => (c.id === 'food/snack' ? { ...c, name: '小吃' } : c)) }))).toEqual([]);
     expect(tidy({ ...b, categories: b.categories.map((c) => (c.id === 'food/fried' ? { ...c, deleted: true } : c)) })).toEqual([]);
+  });
+
+  it('adds 拉麵 once, after 飯麵便當, and not again once it was deleted', () => {
+    const before = starterCategories(1).filter((c) => c.id !== 'food/ramen');
+    const b = done(book({ categories: before }));
+    const food = b.categories.filter((c) => c.parentId === 'food').sort((x, y) => x.sortOrder - y.sortOrder).map((c) => c.name);
+    expect(food.slice(0, 3)).toEqual(['飯麵便當', '拉麵', '手搖飲']);
+    expect(tidy(b)).toEqual([]);
+    expect(tidy({ ...b, categories: b.categories.map((c) => (c.id === 'food/ramen' ? { ...c, deleted: true } : c)) })).toEqual([]);
   });
 
   it('takes water, power and gas for daily spending, unless that was set since', () => {

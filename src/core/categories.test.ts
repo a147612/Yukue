@@ -27,6 +27,7 @@ describe('guessing from the name', () => {
     ['７－１１', 'food/store'], ['水費', 'home/utility'], ['水餃', 'food/meal'], ['Netflix', 'subs/media'], ['電影票', 'fun/film'], ['貓咪', null], ['', null],
     // One character counts at the end of a name, or before what kind of shop it is, but not inside another word.
     ['草莓牛奶冰', 'food/sweet'], ['冰敷袋', null], ['冰箱', null], ['溜冰', 'fun/party'], ['阿姨麵店', 'food/meal'], ['炒飯加蛋', 'food/meal'], ['鍋物', 'food/hotpot'], ['平底鍋', 'goods/house'], ['酒精', 'goods/clean'], ['紅酒 2 瓶', 'food/bar'], ['藥師證書', null], ['茶小屋', 'food/tea'],
+    ['味噌拉麵', 'food/ramen'], ['拉麵店', 'food/ramen'], ['沾麵', 'food/ramen'], ['牛肉麵', 'food/meal'],
     ['綜合滷味', 'food/snack'], ['滷香小站', 'food/snack'], ['滷肉飯', 'food/meal'], ['大雞排', 'food/fried'], ['炸杏鮑菇', 'food/fried'], ['炸雞桶', 'food/fast'], ['炸醬麵', 'food/meal'],
     // Short Latin names stand on their own next to Chinese, spaces and digits aside.
     ['台北 7-11', 'food/store'], ['7-11咖啡', 'food/cafe'], ['GU 外套', 'wear/clothes'], ['去ikea', 'goods/house'], ['cabinet', null], ['magnet', null],
