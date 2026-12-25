@@ -38,23 +38,29 @@ export const Chip = ({ cat, size = 36, icon = 19 }: { cat?: Category; size?: num
 /** A bar that fills to a share from 0 to 1. */
 export const Bar = ({ share }: { share: number }) => <span className="bar"><span style={{ width: `${Math.max(0, Math.min(1, share)) * 100}%` }} /></span>;
 
-type Choice<T> = { id: T; name: string; icon?: ComponentProps<typeof Icon>['name'] };
+type Choice<T> = { id: T; name: string; /** The whole name, when `name` is short for it. */ full?: string; icon?: ComponentProps<typeof Icon>['name'] };
 
-/** A few choices side by side, with a knob that slides to the one picked. More than four scroll as chips. */
+/** How wide a text is, in characters of full width. */
+const wide = (s: string) => [...s].reduce((n, c) => n + (c.charCodeAt(0) < 0x2e80 ? 0.58 : 1), 0);
+/** Whether choices of the same width have room side by side on the narrowest phone. */
+const sideBySide = (options: Choice<string>[]) => options.length <= 5 && options.length * (Math.max(...options.map((o) => wide(o.name) * 14 + (o.icon ? 25 : 0))) + 12) <= 288;
+
+/** A few choices side by side, with a knob that slides to the one picked. Where they don't fit, as chips on as many lines as it takes: all of them stay in sight. */
 export function Seg<T extends string>({ label, options, value, onChange, dark }: { label: string; options: Choice<T>[]; value: T | null; onChange: (id: T) => void; dark?: boolean }) {
   const at = options.findIndex((o) => o.id === value);
-  const face = (o: Choice<T>) => <>{o.icon && <Icon name={o.icon} size={18} width={1.5} />}{o.name}</>;
-  if (options.length > 4) {
+  const face = (o: Choice<T>) => <>{o.icon && <Icon name={o.icon} size={18} width={1.5} />}<span>{o.name}</span></>;
+  const whole = (o: Choice<T>) => (o.full && o.full !== o.name ? { 'aria-label': o.full, title: o.full } : {});
+  if (!sideBySide(options)) {
     return (
-      <div role="group" aria-label={label} className="scroll-row">
-        {options.map((o) => <button key={o.id} type="button" className="pill" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>{face(o)}</button>)}
+      <div role="group" aria-label={label} className="choices">
+        {options.map((o) => <button key={o.id} type="button" className="pill" aria-pressed={o.id === value} onClick={() => onChange(o.id)} {...whole(o)}>{face(o)}</button>)}
       </div>
     );
   }
   return (
     <div role="group" aria-label={label} className={cx('seg', dark && 'seg-dark')} style={{ '--n': options.length, '--at': Math.max(0, at) } as CSSProperties}>
       <span aria-hidden="true" className={cx('knob', at < 0 && 'gone')} />
-      {options.map((o) => <button key={o.id} type="button" aria-pressed={o.id === value} onClick={() => onChange(o.id)}>{face(o)}</button>)}
+      {options.map((o) => <button key={o.id} type="button" aria-pressed={o.id === value} onClick={() => onChange(o.id)} {...whole(o)}>{face(o)}</button>)}
     </div>
   );
 }

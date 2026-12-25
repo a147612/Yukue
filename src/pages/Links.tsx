@@ -141,12 +141,12 @@ function PhoneSteps({ token, known }: { token?: string; known: boolean }) {
       {at === 'notice' && (
         <div className="unfold">
           <ol className="steps">
-            <li>在「捷徑」新增一個，按「編輯」，從「自動化」加入「通知」，App 選你的銀行。</li>
+            <li>在「捷徑」新增一個，按「編輯」，從「自動化」加入「通知」，App 選你的銀行。有好幾家的話，按旁邊的 ＋ 都加進來。</li>
             <li>加入「取得 URL 內容」，貼上網址，再展開填這些：<Fields of={[['方法', 'POST'], ['要求內文', 'JSON'], ['app', '通知的 App'], ['title', '通知的標題'], ['subtitle', '通知的副標題'], ['body', '通知的內容']]} /></li>
             <li>LINE Pay 再做一個，App 選 LINE，條件只放一個：標題包含「錢包」。</li>
-            <li>用 Apple Pay 的話，在銀行那個捷徑的 App 旁邊按 ＋，加上「錢包」，店名就會自己填好。</li>
+            <li>用 Apple Pay 的話，在銀行那個捷徑的 App 旁邊也按 ＋ 加上「錢包」，店名就會自己填好。</li>
           </ol>
-          <p className="hint">同一筆的幾則通知會合成一筆。刷實體卡沒有店名，在首頁補。</p>
+          <p className="hint">同一筆的幾則通知會合成一筆，沒有店名的在首頁補。有好幾張卡時，卡片名稱裡要有銀行名，才會記到對的那張。</p>
         </div>
       )}
       {item('widget', '桌面小工具', '看還能花多少，點一下就記')}

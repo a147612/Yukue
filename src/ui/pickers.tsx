@@ -1,4 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
+import { shortNames } from '../core/cards.ts';
 import type { Category, Payment } from '../core/types.ts';
 import { calm } from './hooks.ts';
 import { CategoryIcon, hue } from './Icons.tsx';
@@ -48,5 +49,10 @@ export function CategoryPicker({ cats, kind, value, onChange }: { cats: Category
   );
 }
 
+/** Ways to pay as choices, by their short names. All of them are looked at, so that a card is called the same in every list. */
+export function payChoices(payments: Payment[], only?: Payment['type']) {
+  const short = shortNames(payments);
+  return livePayments(payments).filter((p) => !only || p.type === only).map((p) => ({ id: p.id, name: short.get(p.id)!, full: p.name, icon: p.type }));
+}
 export const PayPicker = ({ payments, value, onChange }: { payments: Payment[]; value: string | null; onChange: (id: string) => void }) =>
-  <Seg label="支付方式" dark options={livePayments(payments).map((p) => ({ id: p.id, name: p.name, icon: p.type }))} value={value} onChange={onChange} />;
+  <Seg label="支付方式" dark options={payChoices(payments)} value={value} onChange={onChange} />;

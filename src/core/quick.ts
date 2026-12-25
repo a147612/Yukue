@@ -1,3 +1,4 @@
+import { shortNames } from './cards.ts';
 import { addDays } from './dates.ts';
 import { fold } from './text.ts';
 import type { Day, Payment } from './types.ts';
@@ -35,6 +36,11 @@ export function readQuick(raw: string, now: Day, payments: Payment[]): Quick {
   for (const p of payments.filter((x) => !x.deleted).sort((a, b) => b.name.length - a.name.length)) {
     const at = new RegExp([...p.name.replace(/\s/g, '')].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'), 'i').exec(text);
     if (at) { paymentId = p.id; text = text.replace(at[0], ' '); break; }
+  }
+  // 「雞肉飯 110 永豐」: the bank by itself, as a word of its own.
+  for (const [id, name] of paymentId ? [] : shortNames(payments)) {
+    const at = text.toLowerCase().split(/\s+/).find((w) => w.replace(/(?:刷)?卡$/, '') === name.toLowerCase());
+    if (at) { paymentId = id; text = text.replace(new RegExp(at.replace(/\W/g, '\\$&'), 'i'), ' '); break; }
   }
   if (!paymentId && BY_CARD.test(text)) { paymentId = payments.find((p) => !p.deleted && p.type === 'card')?.id ?? null; text = text.replace(BY_CARD, ' '); }
   let amount: number | null = null;

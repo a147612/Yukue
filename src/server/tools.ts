@@ -1,11 +1,11 @@
 import { byPayment, compare, often, savedOver, spentByMonth } from '../core/analyse.ts';
 import { charged, price, rateOf } from '../core/abroad.ts';
 import { budgetFor, categoryUse, FUND_SINCE, isOver, spare, summarize } from '../core/budget.ts';
+import { cardsOf, shortNames } from '../core/cards.ts';
 import { bigOf, bucketsOf, categoryFor } from '../core/categories.ts';
 import { addMonths, dayIn, monthOf, weekday } from '../core/dates.ts';
 import { amounts, numberIn } from '../core/instalments.ts';
 import { aside, cost, frontedIn, owedBy, sum } from '../core/money.ts';
-import { cardsOf } from '../core/notice.ts';
 import { placer } from '../core/owner.ts';
 import { BY_CARD } from '../core/quick.ts';
 import { due } from '../core/recurring.ts';
@@ -52,7 +52,8 @@ function category(d: Desk, v: unknown, kind?: Category['kind']): Category {
 const ways = (d: Desk) => live(d.book.payments).sort((a, b) => a.sortOrder - b.sortOrder);
 function payment(d: Desk, v: unknown): string | null {
   if (v === null || v === undefined || v === '' || v === 'none') return null;
-  const p = ways(d).find((x) => x.id === v || fold(x.name) === fold(String(v))) ?? (BY_CARD.test(String(v)) ? cardsOf(d.book.payments)[0] : undefined);
+  const short = shortNames(d.book.payments), want = fold(String(v));
+  const p = ways(d).find((x) => x.id === v || fold(x.name) === want) ?? ways(d).find((x) => fold(short.get(x.id)!) === want) ?? (BY_CARD.test(String(v)) ? cardsOf(d.book.payments)[0] : undefined);
   if (!p) throw new Wrong(`No way to pay "${String(v)}". There are: ${ways(d).map((x) => x.name).join(', ')}`);
   return p.id;
 }

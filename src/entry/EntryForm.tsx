@@ -168,7 +168,7 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
           {fits === null ? <span className="sub">沒記過這個金額</span> : fits?.fit === 'near' && <span className="sub">差不多的</span>}
           {ideas.map((s) => (
             <button key={s.note} type="button" className="pill" onClick={() => pick(s)}>
-              <Tinted cat={cats.get(s.categoryId)} size={17} />{s.note}{priced && <b>{yuan(s.amount)}</b>}
+              <Tinted cat={cats.get(s.categoryId)} size={17} />{s.label ?? s.note}{priced && <b>{yuan(s.amount)}</b>}
             </button>
           ))}
         </div>

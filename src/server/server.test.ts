@@ -341,6 +341,31 @@ describe('the phone', () => {
       expect(last()).toMatchObject({ note: '海星便當', categoryId: 'food/meal', date: '2026-12-24' });
     });
   });
+  describe('with a card of another bank', () => {
+    beforeEach(async () => { await store.put([toRow('u', 'payment', { id: 'wave', name: '永豐海浪卡', type: 'card', sortOrder: 9, createdAt: 1, updatedAt: 1 })]); });
+
+    it('records each payment to the card of the bank that wrote', async () => {
+      await notice({ app: '永豐銀行', title: '消費通知', body: '您於12/23 12:28在小巷子消費NT$320元' });
+      expect(last()).toMatchObject({ amount: 320, note: '小巷子', paymentId: 'wave' });
+      await notice({ app: '星海 Wallet', body: '您的信用卡於12/23 12:29在小巷子消費NT$320元' });
+      expect(last()).toMatchObject({ amount: 320, paymentId: 'card' });
+      expect(entries()).toHaveLength(6);
+      // One that names no bank is about the first card.
+      await notice({ app: 'LINE', title: 'LINE 錢包', body: 'LINE Pay 付款 NT$ 85\n商店名稱: 好喝茶飲' });
+      expect(last()).toMatchObject({ amount: 85, paymentId: 'card' });
+      await notice({ app: '永豐銀行', body: '信用卡消費85元通知' });
+      expect(last()).toMatchObject({ amount: 85, note: '好喝茶飲', paymentId: 'wave' });
+      expect(entries()).toHaveLength(7);
+    });
+    it('leaves UBER open until it is told what it was', async () => {
+      await store.put([toRow('u', 'entry', entry('2026-12-01', 250, { id: 'ride', note: 'Uber', categoryId: 'move/taxi', updatedAt: 1 }))]);
+      const r = await notice({ app: '永豐銀行', title: '消費通知', body: '您於12/23 12:28在UBER消費NT$250元' });
+      expect(r.text).toMatch(/^記下了，UBER 250 元。是叫車還是外送，在首頁點一下。/);
+      expect(last()).toMatchObject({ amount: 250, note: '', categoryId: 'other', paymentId: 'wave', check: true, notice: { shop: 'UBER' } });
+      await notice({ app: '永豐銀行', title: '消費通知', body: '您於12/23 12:29在UBER *EATS消費NT$180元' });
+      expect(last()).toMatchObject({ amount: 180, note: 'Uber Eats', categoryId: 'food/meal' });
+    });
+  });
   it.each([[0, 1], [1, 0]])('makes one record of an Apple Pay payment told by the bank and by 錢包, in any order', async (...order) => {
     const told = [{ app: '星海 Wallet', title: '星海銀行', body: '信用卡消費112元通知' }, { app: '錢包', title: '星海銀行 STAR BANK', subtitle: '7-Eleven, 臺北市信義區', body: '$112.00' }];
     for (const i of order) await notice(told[i]);

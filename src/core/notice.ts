@@ -1,7 +1,7 @@
 import { charged, onCard, price } from './abroad.ts';
+import { bankOf, cardNamed } from './cards.ts';
 import { addDays } from './dates.ts';
 import { frontedIn, sum } from './money.ts';
-import { fold } from './text.ts';
 import type { Day, Entry, Payment } from './types.ts';
 
 // Reads the notifications that banks and LINE Pay send after a payment. Their
@@ -47,7 +47,7 @@ export function fromWallet(app: string, lines: string[] = []): boolean {
  */
 export function walletShop(lines: string[]): string {
   const [first = '', second = ''] = named(lines);
-  const card = /銀行|信用卡|金融卡|簽帳|聯名|卡$|\b(?:bank|card|visa|master\s?card|jcb|amex)\b/i.test(first);
+  const card = /銀行|信用卡|金融卡|簽帳|聯名|卡$|\b(?:bank|card|visa|master\s?card|jcb|amex)\b/i.test(first) || (!!second && !!bankOf(first));
   return withoutPlace(second && (card || withoutPlace(second) !== second) ? second : card ? '' : first);
 }
 
@@ -84,26 +84,23 @@ export function readNotice(raw: string, now: Day, called?: string): Notice | nul
 const LABELLED = /(?:特約商店|商店名稱|消費地點|消費商店|商店|特店|店家|店名)\s*[:為]?\s*[「【]?([^\n,,。;」】()]{1,30})/;
 
 function shopIn(text: string): string {
-  const stop = String.raw`[^\s,,。;、()\[\]【】「」]`;
+  // Words with a space between them only in Latin letters: 「UBER *EATS」, but not 「小巷子 消費」.
+  const stop = String.raw`(?:[^\s,,。;、()\[\]【】「」]|(?<=[\w*.&'-]) (?=[\w*.&'-]))`;
   const tries = [
     LABELLED,
     /付款給\s*[「【]?([^\n,,。;」】()]{1,30})/,
-    new RegExp(`(?:於|在|至)\\s*(?:[\\d/:.年月日-]+\\s*)*[「【]?(${stop}{1,30}?)[」】]?\\s*(?:消費|刷卡|付款|支付|交易|購買|感應)`),
+    new RegExp(`(?:於|在|至)\\s*(?:[\\d/:.年月日-]+\\s*)*[「【]?(${stop}{1,30}?)[」】]?\\s*(?:有[一1]?筆|成功)?\\s*(?:消費|刷卡|付款|支付|交易|購買|感應|${NT}\\s*[\\d,.]+)`),
     /[「【]([^」】\n]{1,30})[」】]\s*(?:消費|刷卡|付款|支付|交易)/,
+    // Nothing but a name before the sum: 「小巷子 NT$ 320」.
+    new RegExp(`^(?!.*(?:卡|金額|通知|交易|銀行|您|你))([^\\d\\s:,][^\\n:,]{0,29}?)\\s*(?:消費|刷卡|付款)?\\s*${NT}\\s*[\\d,.]+`, 'im'),
+    // Or in brackets after it: 「NT$ 320 (小巷子)」.
+    new RegExp(`${NT}\\s*[\\d,.]+\\s*元?\\s*\\(([^()\\d]{2,30})\\)`, 'i'),
   ];
-  for (const t of tries) {
-    const m = t.exec(text)?.[1].replace(new RegExp(`\\s*(?:消費|刷卡|付款|支付)?\\s*${NT}.*$`, 'i'), '').replace(/\s+\S{1,6}:.*$/, '').replace(/^[於在]/, '').trim();
-    if (m && !/^[\d\s:/.,-]+$/.test(m) && !/^(?:網路|海外|國內|國外|一般)$/.test(m)) return m;
+  for (const [, found] of tries.flatMap((t) => [...text.matchAll(new RegExp(t, `g${t.flags}`))])) {
+    const m = found.replace(new RegExp(`\\s*(?:消費|刷卡|付款|支付)?\\s*${NT}.*$`, 'i'), '').replace(/\s+\S{1,6}:.*$/, '').replace(/^[於在]/, '').trim();
+    if (m && !/^[\d\s:/.,-]+$/.test(m) && !/^(?:網路|海外|國內|國外|一般|消費|刷卡|付款|支付|交易|感應|成功)+$/.test(m)) return m;
   }
   return '';
-}
-
-export const cardsOf = (payments: Payment[]): Payment[] => payments.filter((p) => !p.deleted && p.type === 'card').sort((a, b) => a.sortOrder - b.sortOrder);
-
-/** The card whose name is in a message, or in the name of the app it came from. */
-export function cardNamed(text: string, payments: Payment[]): string | null {
-  const all = fold(text);
-  return cardsOf(payments).find((p) => { const n = fold(p.name).replace(/(?:信用)?卡$/, ''); return n.length > 1 && all.includes(n); })?.id ?? null;
 }
 
 const minute = (e: { date: Day; time?: string }) => Date.parse(`${e.date}T${e.time ?? '12:00'}Z`) / 60_000;
@@ -112,10 +109,12 @@ const minute = (e: { date: Day; time?: string }) => Date.parse(`${e.date}T${e.ti
  * The same payment told by another app: LINE Pay and the bank both write when
  * LINE Pay charges the card. After two payments of one sum, a message that
  * names the shop belongs to the one that lacks it, and otherwise to the nearest.
+ * Two that name different cards are two payments.
  */
-export function samePayment(e: Entry, entries: Entry[]): Entry | undefined {
+export function samePayment(e: Entry, entries: Entry[], payments: Payment[] = []): Entry | undefined {
+  const card = (x: Entry) => x.notice && cardNamed(x.notice, payments), mine = card(e);
   const apart = (x: Entry) => Math.abs(minute(x) - minute(e)), rank = (x: Entry) => (x.deleted ? 2 : 0) + (e.notice?.shop && x.note ? 1 : 0);
-  return entries.filter((x) => x.id !== e.id && x.notice && e.notice && x.kind === 'expense' && onCard(x) === onCard(e) && apart(x) <= (x.notice.from === e.notice.from ? (x.notice.text === e.notice.text ? 1 : -1) : 10))
+  return entries.filter((x) => x.id !== e.id && x.notice && e.notice && x.kind === 'expense' && onCard(x) === onCard(e) && apart(x) <= (x.notice.from === e.notice.from ? (x.notice.text === e.notice.text ? 1 : -1) : 10) && (!mine || (card(x) ?? mine) === mine))
     .sort((a, b) => rank(a) - rank(b) || apart(a) - apart(b))[0];
 }
 
@@ -124,7 +123,7 @@ export function samePayment(e: Entry, entries: Entry[]): Entry | undefined {
  * the shop, the card or the fee. What was filled in by hand stays as it is.
  */
 export function joined(first: Entry, second: Entry, payments: Payment[], rate: number): Entry {
-  const n = second.notice!, card = cardNamed(`${n.from}\n${n.text}`, payments);
+  const n = second.notice!, card = cardNamed(n, payments);
   return {
     ...first,
     ...(!first.note && second.note && { note: second.note, ...(first.categoryId === 'other' && { categoryId: second.categoryId }) }),

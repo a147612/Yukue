@@ -5,13 +5,13 @@ import { addMonths, dayOf, monthOf, today } from '../core/dates.ts';
 import { frontedIn, paidOut, sum } from '../core/money.ts';
 import type { Entry } from '../core/types.ts';
 import { save, useBook, type Change } from '../data/store.ts';
-import { frontedLine } from '../entry/EntryRow.tsx';
+import { frontedLine, nameOf } from '../entry/EntryRow.tsx';
 import { openEntry } from '../entry/sheet.ts';
 import { Icon } from '../ui/Icons.tsx';
 import { dayName, monthLong, yuan } from '../ui/format.ts';
 import { useToday } from '../ui/hooks.ts';
 import { cx, LinkRow, Panel, Roll, Seg, TopBar } from '../ui/parts.tsx';
-import { livePayments } from '../ui/pickers.tsx';
+import { livePayments, payChoices } from '../ui/pickers.tsx';
 
 /** 對帳單: tick off what the card's statement lists, and what is left over is wrong or missing. */
 export function Cards() {
@@ -39,7 +39,7 @@ export function Cards() {
       <TopBar title="對信用卡帳單" />
       <div className="page-cols">
         <div className="hero">
-          {cards.length > 1 && <Seg label="哪張卡" options={cards} value={card.id} onChange={setPicked} />}
+          {cards.length > 1 && <Seg label="哪張卡" options={payChoices(book.payments, 'card').map(({ icon: _, ...o }) => o)} value={card.id} onChange={setPicked} />}
           <div className="month-turn">
             <button type="button" className="round" aria-label="上一期" onClick={() => setM(addMonths(m, -1))}><Icon name="back" size={18} width={1.6} /></button>
             <span>{monthLong(m, now)}帳單<span className="sub">{dayName(from)}到 {dayName(to)}</span></span>
@@ -51,7 +51,7 @@ export function Cards() {
           {s.list.map((e) => (
             <div key={e.id} className={cx('row', 'tickable', e.reconciledOn && 'ticked')}>
               <button type="button" className="round soft" role="checkbox" aria-checked={!!e.reconciledOn} aria-label={`${e.note} 對過了`} onClick={() => tick([e], !e.reconciledOn)}>{e.reconciledOn && <Icon name="check" size={18} width={2} />}</button>
-              <button type="button" className="row-main" onClick={() => openEntry({ is: 'edit', entry: e })}><span>{e.note || book.categories.find((c) => c.id === e.categoryId)?.name}</span><span className="sub">{dayName(e.date)}{!!e.fee && `，${yuan(onCard(e))} 加手續費 ${yuan(e.fee)}`}</span>{(!!e.covered || !!e.fronted?.length) && <span className="sub">{[e.covered && `公司補助 ${yuan(e.covered)}`, frontedLine(e), `自己花 ${yuan(e.amount)}`].filter(Boolean).join('，')}</span>}</button>
+              <button type="button" className="row-main" onClick={() => openEntry({ is: 'edit', entry: e })}><span>{nameOf(e, book.categories.find((c) => c.id === e.categoryId))}</span><span className="sub">{dayName(e.date)}{!!e.fee && `，${yuan(onCard(e))} 加手續費 ${yuan(e.fee)}`}</span>{(!!e.covered || !!e.fronted?.length) && <span className="sub">{[e.covered && `公司補助 ${yuan(e.covered)}`, frontedLine(e), `自己花 ${yuan(e.amount)}`].filter(Boolean).join('，')}</span>}</button>
               <span className="row-value">{yuan(paidOut(e))}</span>
             </div>
           ))}

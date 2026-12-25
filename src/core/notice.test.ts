@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { entry } from './fixtures.ts';
-import { cardNamed, cardsOf, fromWallet, maybeSame, readNotice, samePayment, walletShop } from './notice.ts';
+import { fromWallet, maybeSame, readNotice, samePayment, walletShop } from './notice.ts';
 import { chineseNumber, readQuick } from './quick.ts';
 import type { Payment } from './types.ts';
 
@@ -19,6 +19,12 @@ describe('payment notifications', () => {
     ['刷卡 USD 10.99 約新台幣 352 元', { amount: 352, foreign: { currency: 'USD', amount: 10.99 } }],
     ['LINE 錢包\nLINE Pay 付款 NT$ 60\n付款完成。\n商店名稱: 小巷子 車站店', { amount: 60, shop: '小巷子 車站店' }],
     ['付款 NT$ 90\n商店名稱: 海邊活動中心', { amount: 90, shop: '海邊活動中心' }],
+    ['消費通知\n您的卡片於 UBER *EATS 有一筆 NT$250 消費', { amount: 250, shop: 'UBER *EATS' }],
+    ['消費通知\nUBER TWD 250.00\n2026/12/22 18:05', { amount: 250, shop: 'UBER', date: '2026-12-22', time: '18:05' }],
+    ['信用卡消費 TWD250 (UBER) 12/22 18:05', { amount: 250, shop: 'UBER', date: '2026-12-22' }],
+    ['您於12/23 18:05在UBER NT$250元', { amount: 250, shop: 'UBER', time: '18:05' }],
+    ['信用卡消費通知\n交易金額 NT$250\n消費時間 18:05', { amount: 250, shop: '' }],
+    ['您的信用卡於12/23 12:28消費NT$55元', { amount: 55, shop: '' }],
   ])('reads %s', (text, want) => expect(readNotice(text, NOW)).toMatchObject(want));
 
   it.each([
@@ -64,13 +70,6 @@ describe('payment notifications', () => {
 
   it.each(['刷卡消費滿NT$3,000送100元', '本期帳單應繳金額 NT$12,345', '退款 NT$500 已處理', '交易失敗 NT$500', '限時優惠 8 折只要 99 元', '【限時優惠】刷卡 NT$99 起', '小明轉帳給你 NT$500', 'LINE Pay Money 儲值完成 NT$1,000', '您的包裹到了', '驗證碼 123456，消費 NT$500'])('leaves out %s', (text) => expect(readNotice(text, NOW)).toBeNull());
 
-  it('knows the card by the message or the app', () => {
-    expect(cardNamed('LINE Pay 月光銀行 付款 NT$55', ways)).toBe('moon');
-    expect(cardNamed('星海銀行 消費 NT$55', ways)).toBe('card');
-    expect(cardNamed('別的銀行 消費 NT$55', ways)).toBeNull();
-    expect(cardsOf(ways).map((p) => p.id)).toEqual(['card', 'moon']);
-  });
-
   it('sees the same payment when only one of the two has the fee in it', () => {
     const line = entry(NOW, 2990, { time: '12:30', notice: { from: 'LINE', text: 'a' } });
     expect(samePayment(entry(NOW, 3034, { fee: 44, time: '12:31', notice: { from: '星海', text: 'b' } }), [line])).toBe(line);
@@ -87,6 +86,10 @@ describe('payment notifications', () => {
     // The same drink twice in a row, told by one app with different words.
     expect(samePayment(bank({ notice: { from: 'LINE', text: 'c' } }), [line])).toBeUndefined();
     expect(samePayment(bank({ time: '12:30', notice: { from: 'LINE', text: 'a' } }), [line])).toBe(line);
+    // Two banks do not write about one payment.
+    const moon = entry(NOW, 55, { time: '12:30', notice: { from: '月光銀行', text: 'c' } });
+    expect(samePayment(bank({}), [moon], ways)).toBeUndefined();
+    expect(samePayment(bank({}), [moon, line], ways)).toBe(line);
   });
 
   it('points at what may have been written down by hand already', () => {

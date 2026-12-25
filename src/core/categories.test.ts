@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { shares } from './analyse.ts';
 import { categoryUse, summarize } from './budget.ts';
-import { bigOf, bucketsOf, categoryFor, guess, mixedNames, nameFor, relevant, starterCategories, withoutBranch } from './categories.ts';
+import { bigOf, bucketsOf, categoryFor, guess, mixedNames, nameFor, relevant, starterCategories, undecided, waysOf, withoutBranch } from './categories.ts';
 import { entry, sampleBook } from './fixtures.ts';
 import { suggest } from './suggest.ts';
 
@@ -34,6 +34,7 @@ describe('guessing from the name', () => {
     ['密室逃脫', 'fun/activity'], ['室內高爾夫', 'fun/activity'], ['溜冰', 'fun/activity'], ['桌遊店', 'fun/party'],
     // Short Latin names stand on their own next to Chinese, spaces and digits aside.
     ['台北 7-11', 'food/store'], ['7-11咖啡', 'food/cafe'], ['GU 外套', 'wear/clothes'], ['去ikea', 'goods/house'], ['cabinet', null], ['magnet', null],
+    ['Uber', 'move/taxi'], ['Uber Eats', 'food/meal'], ['UBER EATS 飲料', 'food/meal'], ['foodpanda', 'food/meal'], ['Uber One', 'subs/member'], ['Google One', 'subs/tool'], ['one', null],
     // What only means a trip while on one.
     ['教練課', null], ['體驗課', null], ['網路費', 'bill/phone'],
   ])('%s', (name, id) => expect(guess(name)).toBe(id));
@@ -79,6 +80,20 @@ describe('a shop and its branches', () => {
     const told = (note: string) => entry('2026-12-05', 65, { note, notice: { from: 'LINE', text: '', shop: '海風商行' } });
     expect(nameFor('海風商行', [told('海風咖啡')])).toBe('海風咖啡');
     expect(nameFor('海風商行', [told('海風咖啡'), told('御飯糰')])).toBe('海風商行');
+  });
+});
+
+describe('a name that says two things', () => {
+  const rode = entry('2026-12-01', 250, { note: 'Uber', categoryId: 'move/taxi' });
+  it('is not taken for the ride it was last time', () => {
+    for (const s of ['UBER', 'Uber *', 'UBER *PENDING', 'UBER TAIWAN', 'uber help.uber.com']) expect([nameFor(s, [rode]), waysOf(s).map((w) => w.label)]).toEqual(['', ['叫車', '外送']]);
+  });
+  it('is settled when more was said', () => {
+    expect(['UBER *EATS', 'UBER * EATS PENDING', '優食', 'UBER *TRIP', 'Ubertopia'].map((s) => [nameFor(s, [rode]), waysOf(s).length])).toEqual([['Uber Eats', 0], ['Uber Eats', 0], ['Uber Eats', 0], ['Uber', 0], ['Ubertopia', 0]]);
+  });
+  it('stays open until it has a name or was looked at', () => {
+    const e = entry('2026-12-23', 250, { check: true, notice: { from: '', text: '', shop: 'UBER' } });
+    expect([undecided(e), undecided({ ...e, note: '拉麵' }), undecided({ ...e, check: undefined }), undecided({ ...e, notice: { from: '', text: '', shop: '小巷子' } })]).toEqual([true, false, false, false]);
   });
 });
 

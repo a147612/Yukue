@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { summarize } from '../core/budget.ts';
-import { categoryFor, relevant } from '../core/categories.ts';
+import { categoryFor, relevant, undecided } from '../core/categories.ts';
 import { addDays, addMonths, dayIn, daysBetween, daysInMonth, monthOf, weekday } from '../core/dates.ts';
 import { cost, owedBy, sum } from '../core/money.ts';
 import { maybeSame } from '../core/notice.ts';
@@ -79,10 +79,10 @@ function Begin({ book }: { book: Book }) {
   return <Panel title="開始之前">{todo.map((t) => <LinkRow key={t.href} href={t.href} icon={<span className="chip"><Icon name={t.icon} size={19} /></span>} name={t.name} note={t.note} />)}</Panel>;
 }
 
-/** 通知記的: recorded from a notification, and not looked at yet. */
+/** 通知記的: recorded from a notification, and not looked at yet. One that says two things, like UBER, waits to be told which. */
 function Checks({ book, now }: { book: Book; now: Day }) {
   const [gone, setGone] = useState<Record<string, 'yes' | 'no'>>({});
-  const [note, setNote] = useState('');
+  const [notes, setNotes] = useState<Record<string, string>>({});
   const list = useMemo(() => book.entries.filter((e) => e.check && !e.deleted).sort(newestFirst), [book.entries]);
   const cats = new Map(book.categories.map((c) => [c.id, c])), ways = new Map(book.payments.map((p) => [p.id, p.name]));
   if (!list.length) return null;
@@ -92,22 +92,22 @@ function Checks({ book, now }: { book: Book; now: Day }) {
     setTimeout(() => {
       const { undo } = save(es.map((e) => ({ kind: 'entry', rec: yes ? looked(e) : { ...e, deleted: true } })));
       setGone({});
-      setNote('');
+      setNotes({});
       const what = es.length > 1 ? `${es.length} 筆` : `${es[0].note ? `「${es[0].note}」` : '這筆'} ${yuan(es[0].amount)} 元`;
       say(yes ? `確認了，${what}` : `拿掉了${what}`, undo);
     }, calm() ? 0 : 460);
   };
-  const ready = list.filter((e) => e.amount > 0), shown = list.slice(0, 3), bare = shown.find((e) => !e.note && e.amount > 0 && !gone[e.id]);
+  const ready = list.filter((e) => e.amount > 0 && !undecided(e)), shown = list.slice(0, 3), bare = shown.find((e) => !e.note && e.amount > 0 && !gone[e.id]);
   return (
     <section aria-label="通知記的，等你看過" className="pending">
       {shown.map((e) => {
-        const twin = maybeSame(e, book.entries), g = gone[e.id], typed = e === bare ? note.trim() : '', guess = typed ? categoryFor(typed, book.entries, book.categories) : null;
-        const cat = cats.get(guess ?? e.categoryId), name = typed || e.note || (e.categoryId === 'other' ? '' : cat?.name ?? ''), called = name || '這筆';
+        const twin = maybeSame(e, book.entries), g = gone[e.id], open = e.amount > 0 && undecided(e), typed = (notes[e.id] ?? '').trim(), guess = typed ? categoryFor(typed, book.entries, book.categories) : null;
+        const cat = cats.get(guess ?? e.categoryId), name = typed || e.note || (open ? e.notice!.shop! : e.categoryId === 'other' ? '' : cat?.name ?? ''), called = name || '這筆';
         const about = !e.amount && e.foreign ? `${e.foreign.currency} ${yuan(e.foreign.amount)}，補上台幣金額` : twin ? `和你記的「${twin.note || '一筆'}」一樣金額，是同一筆嗎？` : `${ways.get(e.paymentId ?? '') ?? e.notice?.from ?? ''}，${dayNear(e.date, now)} ${e.time ?? ''}${e.fee ? `，含國外手續費 ${yuan(e.fee)} 元` : ''}`;
         const yes = () => {
           if (!e.amount) openEntry({ is: 'edit', entry: e });
           // A new name that says nothing: its category is one tap away in the form.
-          else if (typed && !guess) { openEntry({ is: 'edit', entry: { ...e, note: typed } }); setNote(''); }
+          else if (typed && !guess) { openEntry({ is: 'edit', entry: { ...e, note: typed } }); setNotes({}); }
           else answer([{ ...e, ...(typed && { note: typed, categoryId: guess! }) }], true);
         };
         return (
@@ -117,8 +117,8 @@ function Checks({ book, now }: { book: Book; now: Day }) {
               <span className="row-main"><span>{[name || (!e.amount && '一筆消費'), e.amount > 0 && `${yuan(e.amount)} 元`].filter(Boolean).join('　')}</span><span className="sub">{about}</span></span>
             </button>
             <button type="button" className="round big soft" aria-label={`拿掉 ${called}`} disabled={!!g} onClick={() => answer([e], false)}><Icon name="close" size={18} width={1.6} /></button>
-            <button type="button" className="round big ink" aria-label={`確認 ${called}`} disabled={!!g} onClick={yes}>{g === 'yes' ? <Tick size={20} /> : <Icon name="check" size={20} width={1.9} />}</button>
-            {e === bare && <Where entry={e} book={book} now={now} note={note} onNote={setNote} onEnter={yes} onPick={(s) => answer([{ ...e, ...s }], true)} />}
+            <button type="button" className="round big ink" aria-label={`確認 ${called}`} disabled={!!g || (open && !typed)} onClick={yes}>{g === 'yes' ? <Tick size={20} /> : <Icon name="check" size={20} width={1.9} />}</button>
+            {(e === bare || (open && !g)) && <Where entry={e} open={open} book={book} now={now} note={notes[e.id] ?? ''} onNote={(v) => setNotes((x) => ({ ...x, [e.id]: v }))} onEnter={yes} onPick={(s) => answer([{ ...e, ...s }], true)} />}
           </div>
         );
       })}
@@ -127,14 +127,16 @@ function Checks({ book, now }: { book: Book; now: Day }) {
   );
 }
 
-/** 花在哪裡: a card paid with by itself sends no name, so it is filled in on the spot, mostly with one tap. */
-function Where({ entry, book, now, note, onNote, onEnter, onPick }: { entry: Entry; book: Book; now: Day; note: string; onNote: (v: string) => void; onEnter: () => void; onPick: (s: { note: string; categoryId: string }) => void }) {
+/** 花在哪裡: a card paid with by itself sends no name, so it is filled in on the spot, mostly with one tap. `open`: the name says two things, and the first buttons are those two. */
+function Where({ entry, open, book, now, note, onNote, onEnter, onPick }: { entry: Entry; open: boolean; book: Book; now: Day; note: string; onNote: (v: string) => void; onEnter: () => void; onPick: (s: { note: string; categoryId: string }) => void }) {
   const cats = new Map(book.categories.map((c) => [c.id, c]));
   const ideas = useMemo(() => (note.trim() ? suggest(relevant(book.entries, book.categories, false), note, now, 6) : namesFor(entry, book, now)), [entry, book, now, note]);
+  const taps = ideas.length > 0 && <div className="scroll-row ideas" aria-label="點一下就確認">{ideas.map((s) => <button key={s.note} type="button" className="pill" onClick={() => onPick({ note: s.note, categoryId: s.categoryId })}><Tinted cat={cats.get(s.categoryId)} size={17} />{s.label ?? s.note}</button>)}</div>;
   return (
     <form className="ask-where" onSubmit={(e) => { e.preventDefault(); if (note.trim()) onEnter(); }}>
-      <input className="field" aria-label="花在哪裡" placeholder="花在哪裡？" value={note} onChange={(e) => onNote(e.target.value)} enterKeyHint="done" autoComplete="off" />
-      {ideas.length > 0 && <div className="scroll-row ideas" aria-label="點一下就確認">{ideas.map((s) => <button key={s.note} type="button" className="pill" onClick={() => onPick({ note: s.note, categoryId: s.categoryId })}><Tinted cat={cats.get(s.categoryId)} size={17} />{s.note}</button>)}</div>}
+      {open && taps}
+      <input className="field" aria-label={open ? '外送吃了什麼' : '花在哪裡'} placeholder={open ? '外送的話，吃了什麼？' : '花在哪裡？'} value={note} onChange={(e) => onNote(e.target.value)} enterKeyHint="done" autoComplete="off" />
+      {!open && taps}
     </form>
   );
 }

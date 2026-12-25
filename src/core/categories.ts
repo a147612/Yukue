@@ -59,7 +59,7 @@ export function bucketsOf(cats: Category[]): Map<string, Bucket> {
  * learned from the records instead.
  */
 const WORDS: Record<string, string> = {
-  'food/meal': '飯 麵 便當 餃 粥 米粉 米粉湯 冬粉 粿 油飯 飯糰 羹 鍋貼 涼麵 意麵 牛肉湯 牛肉麵 小吃 外送 義大利麵 抄手 燒肉飯 烤肉飯 燒肉丼 八方雲集',
+  'food/meal': '飯 麵 便當 餃 粥 米粉 米粉湯 冬粉 粿 油飯 飯糰 羹 鍋貼 涼麵 意麵 牛肉湯 牛肉麵 小吃 外送 義大利麵 抄手 燒肉飯 烤肉飯 燒肉丼 八方雲集 ubereats foodpanda',
   'food/tea': '茶 奶茶 綠茶 紅茶 青茶 鮮奶茶 奶蓋 珍奶 手搖 果汁 五十嵐 清心福全 可不可 麻古 迷客夏 得正 龜記 大苑子 comebuy coco都可 茶湯會 春水堂',
   'food/ramen': '拉麵 沾麵 つけ麵 ラーメン 一蘭 一風堂',
   'food/dine': '餐廳 壽司 牛排 排餐 韓式 泰式 越式 日式 印度 熱炒 居酒屋 鐵板燒 鰻魚飯 定食 吃到飽 自助餐廳 聚餐 壽司郎 藏壽司 爭鮮 すき家 瓦城 饗食天堂 大戶屋 福勝亭 丸龜',
@@ -112,9 +112,9 @@ const WORDS: Record<string, string> = {
   'bill/phone': '電信 電話費 網路費 手機費 中華電信 台灣大哥大 遠傳',
   'bill/insure': '保險 保費',
   'bill/tax': '稅 稅金 所得稅 牌照稅 燃料稅 地價稅 房屋稅',
-  'subs/tool': 'claude chatgpt github icloud notion adobe google one',
-  'subs/media': 'netflix spotify youtube yt disney kkbox 動畫瘋 apple music',
-  'subs/member': '會員 年費 uber one costco 酷澎',
+  'subs/tool': 'claude chatgpt github icloud notion adobe googleone',
+  'subs/media': 'netflix spotify youtube yt disney kkbox 動畫瘋 applemusic',
+  'subs/member': '會員 年費 uberone costco 酷澎',
 };
 /** Words that say this only on a trip: at home 教練 is a gym and 網路 a bill. */
 const AWAY: Record<string, string> = {
@@ -204,8 +204,22 @@ const CHAINS = new Map([
   '7-11 711 7-eleven 7eleven 統一超商 小七 セブン-イレブン セブンイレブン', '全家 familymart 全家familymart 全家便利商店 ファミリーマート', '萊爾富 hi-life hilife 萊爾富便利商店', 'OK超商 okmart ok-mart ok便利商店',
   '全聯 pxmart px-mart 全聯福利中心', '家樂福 carrefour', '好市多 costco costcowholesale', '麥當勞 mcdonald\'s mcdonald’s mcdonalds', '肯德基 kfc', '摩斯 mosburger 摩斯漢堡', '漢堡王 burgerking', '星巴克 starbucks starbuckscoffee',
   '路易莎 louisa louisacoffee 路易莎咖啡', '屈臣氏 watsons watson\'s', '康是美 cosmed', '寶雅 poya', '大創 daiso', '無印良品 muji', '宜得利 nitori', '高鐵 thsr 台灣高鐵 台灣高速鐵路',
+  'foodpanda 富胖達',
 ].flatMap((line) => line.split(' ').map((name, _, [first]) => [fold(name), first] as const)));
-const chain = (folded: string): string => { const c = CHAINS.get(folded); return c ? fold(c) : folded; };
+/** Names that a card payment goes on with whatever it likes: UBER *EATS PENDING. */
+const GOES_ON: [RegExp, string][] = [[/^(?:uber\*?eats[a-z.*]*|優食(?:台灣|臺灣)?.*)$/, 'Uber Eats'], [/^(?:uber\*?trip[a-z.*]*|優步.*)$/, 'Uber']];
+const chainName = (folded: string): string | undefined => CHAINS.get(folded) ?? GOES_ON.find(([is]) => is.test(folded))?.[1];
+const chain = (folded: string): string => fold(chainName(folded) ?? folded);
+
+/** What a payment may have been for when the name says two things. */
+export interface Way { label: string; note: string; categoryId: string }
+/** Companies that write one name for all they sell. Which it was only the person knows, and no record from before tells. */
+const TWO_WAYS: { is: RegExp; ways: Way[] }[] = [
+  { is: /^uber(?:\*?(?:taiwan|tw|b\.?v\.?|pending|help\.uber\.com|\.com))*\*?$/, ways: [{ label: '叫車', note: 'Uber', categoryId: 'move/taxi' }, { label: '外送', note: 'Uber Eats', categoryId: 'food/meal' }] },
+];
+export const waysOf = (shop: string): Way[] => TWO_WAYS.find((x) => x.is.test(fold(shop)))?.ways ?? [];
+/** A payment that waits to be told which of two it was. */
+export const undecided = (e: Entry): boolean => !!e.check && !e.note.trim() && waysOf(e.notice?.shop ?? '').length > 0;
 
 /** The last record of the same shop at another branch, with the branch left out, or by another name of the chain. */
 export function otherBranch(shop: string, entries: Entry[]): Entry | undefined {
@@ -224,17 +238,19 @@ export function otherBranch(shop: string, entries: Entry[]): Entry | undefined {
  * What to call a shop that a message named: as it was called before, or else
  * by its name without the branch, or what the chain is called here. One that was given another name by hand keeps
  * it, as long as that was the same each time: it may have been what was bought.
+ * Empty when the name says two things.
  */
 export function nameFor(shop: string, entries: Entry[]): string {
+  if (waysOf(shop).length) return '';
   const want = fold(shop), live = entries.filter((e) => !e.deleted && e.kind === 'expense' && e.note.trim()).sort(later);
   if (!want) return '';
   const exact = live.findLast((e) => fold(e.note) === want);
   if (exact) return exact.note.trim();
   // A chain sells all sorts, so what one payment there was called is not its name.
-  const bareName = fold(withoutBranch(shop)), told = CHAINS.has(bareName) ? [] : live.filter((e) => e.notice?.shop && fold(e.notice.shop) === want);
+  const bareName = fold(withoutBranch(shop)), told = chainName(bareName) ? [] : live.filter((e) => e.notice?.shop && fold(e.notice.shop) === want);
   if (told.length && told.every((e) => fold(e.note) === fold(told[0].note))) return told.at(-1)!.note.trim();
   const before = otherBranch(shop, live);
-  return before ? withoutBranch(before.note) : CHAINS.get(bareName) ?? withoutBranch(shop);
+  return before ? withoutBranch(before.note) : chainName(bareName) ?? withoutBranch(shop);
 }
 
 /**
