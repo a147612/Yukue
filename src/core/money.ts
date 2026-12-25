@@ -10,6 +10,14 @@ export function sum(xs: Iterable<number>): number {
 /** For sums over entries. */
 export const cost = (e: Entry): number => e.amount;
 
+/** Each part of the whole in percent, rounded so that together they are 100: what falls short goes to the ones cut most. */
+export function percents(parts: number[]): number[] {
+  const all = sum(parts), exact = parts.map((x) => (all > 0 ? (x / all) * 100 : 0)), out = exact.map(Math.floor);
+  const cut = exact.map((_, i) => i).sort((a, b) => exact[b] - out[b] - (exact[a] - out[a]));
+  for (let i = 0, short = Math.round(sum(exact)) - sum(out); i < short; i++) out[cut[i]]++;
+  return out;
+}
+
 /** What an entry adds to what is put aside: less than nothing when it was taken back. */
 export const aside = (e: Entry): number => (e.back ? -e.amount : e.amount);
 

@@ -41,6 +41,7 @@ i { font-style: normal; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 @keyframes grow { from { transform: scale(0); } }
 @keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes grow-y { from { transform: scaleY(0); } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes draw { from { stroke-dashoffset: 26; } }
 .tick { stroke-dasharray: 26; animation: draw .34s ease-out backwards; }
@@ -302,21 +303,29 @@ i { font-style: normal; }
 .hero > .seg { width: 148px; background: var(--track); }
 .hero > .seg button { height: 32px; }
 .page > .col > .hero > .seg:first-child { margin: -3px 0 2px -8px; }
-/* Circles, each a round sum: a month lies flat, and the months of a year stand next to each other. */
-.heap { display: flex; flex-wrap: wrap; gap: 4px; padding: 10px 0 4px; }
-.heap i { animation: grow .4s calc(var(--i) * 9ms) var(--pop) backwards; }
-.piles { display: grid; grid-template-columns: repeat(12, 1fr); align-items: end; margin: 8px -5px 0; }
-.piles button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; min-height: 120px; padding-bottom: 6px; font-size: 13px; color: var(--sub); }
+/* One month: a bar for each kind, out of the whole. */
+.kinds { display: grid; gap: 14px; padding: 10px 0 10px; }
+.kinds .use-line { font-size: 16px; }
+.kinds .use-line b { font-size: 20px; }
+.kinds .bar { height: 10px; margin-top: 6px; border-radius: calc(var(--round) * 5px); }
+/* A year: its months next to each other, in front of a few lines at round sums. */
+.piles { --tall: 150px; position: relative; display: grid; grid-template-columns: repeat(12, 1fr); margin: 18px -5px 0 0; padding-left: 44px; }
+.pile-lines { position: absolute; inset: 0 5px auto 0; height: var(--tall); }
+.pile-lines i { position: absolute; inset-inline: 0; display: grid; grid-template-columns: 38px 1fr; align-items: center; gap: 6px; font-size: 11px; line-height: 1; text-align: right; color: var(--sub); translate: 0 50%; }
+.pile-lines i::after { content: ''; height: 1px; background: var(--track); }
+.piles button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-bottom: 6px; font-size: 13px; color: var(--sub); }
 .piles button.here { color: var(--ink); font-weight: 600; }
 .piles button:disabled { opacity: .5; }
-.pile { display: flex; flex-wrap: wrap-reverse; gap: 2px; width: 22px; animation: rise .6s calc(var(--i) * 40ms) var(--out) backwards; }
-.heap i, .pile i, .pile-key i { width: 12px; height: 12px; border-radius: calc(var(--round) * 50%); border: 1px solid var(--key); }
-.pile i, .pile-key i { width: 10px; height: 10px; }
+.pile { display: flex; align-items: flex-end; width: 13px; height: var(--tall); }
+.pile > span { display: flex; flex-direction: column-reverse; gap: 2px; width: 100%; transform-origin: bottom; animation: grow-y .6s calc(var(--i) * 40ms) var(--out) backwards; }
+.pile i { flex: 0 1 0; min-height: 1px; border-radius: calc(var(--round) * 3px); }
+.pile-key i { width: 10px; height: 10px; border-radius: calc(var(--round) * 3px); }
 .o-daily { background: var(--key); }
-.o-travel { background: var(--shade-2); border-color: var(--shade-2) !important; }
-.pile-key { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 10px 0 6px; font-size: 14px; color: var(--sub); }
-.pile-key span { display: flex; align-items: center; gap: 7px; }
-.pile-key b { color: var(--ink); font-weight: 500; }
+.o-fixed { background: var(--shade-1); }
+.o-travel { background: var(--shade-2); }
+.pile-key { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 12px 0 8px; font-size: 14px; color: var(--sub); }
+.pile-key span span { display: flex; align-items: center; gap: 7px; }
+.pile-key b { font-size: 18px; color: var(--ink); }
 .ring { position: relative; width: min(100%, 268px); margin: 14px auto 12px; aspect-ratio: 1; }
 .ring > svg { display: block; width: 100%; height: 100%; }
 .ring > svg path { fill: none; cursor: pointer; transition: opacity .3s, stroke-width .45s var(--pop); }

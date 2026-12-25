@@ -2,7 +2,7 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { byPayment, compare, compareYears, fixedCosts, frontedOver, often, sameDays, savedOver, shares, spentByMonth, type MonthSpent, type Period, type Share } from '../core/analyse.ts';
 import { addMonths, monthOf } from '../core/dates.ts';
 import { dueIn, numberIn } from '../core/instalments.ts';
-import { sum } from '../core/money.ts';
+import { percents, sum } from '../core/money.ts';
 import { placer } from '../core/owner.ts';
 import { inMonth, isOn, monthsCovered } from '../core/recurring.ts';
 import type { Book, Bucket, Category, Day, Month } from '../core/types.ts';
@@ -42,7 +42,7 @@ export function Analysis() {
       {year && whole12.length > 0 && <div className="hero-side"><span><small>平均一個月{current && '（不含這個月）'}</small><Roll value={sum(whole12.map((x) => x.total)) / whole12.length} /></span></div>}
     </div>
   );
-  const kinds = year ? <Piles months={months} here={here} onPick={(x) => { setM(x); setBy('month'); }} /> : <Heap x={months[0]} name={current ? '這個月' : at.name} />;
+  const kinds = year ? <Months months={months} here={here} onPick={(x) => { setM(x); setBy('month'); }} /> : <Kinds x={months[0]} name={current ? '這個月' : at.name} />;
   const where = <Where key={p} book={book} at={at} />;
   const fixed = year ? <FixedYear book={book} at={at} /> : <Fixed book={book} m={m} />;
   const rest = <><Aside book={book} at={at} /><Often book={book} at={at} /><Paid book={book} at={at} /><ForOthers book={book} at={at} /></>;
@@ -54,40 +54,47 @@ export function Analysis() {
 
 const KINDS: [Bucket, string][] = [['daily', '日常'], ['fixed', '固定'], ['travel', '旅遊']];
 
-/** One circle stands for a round sum, so that `max` makes no more than `most` of them. */
-function unitFor(max: number, most: number): number {
-  for (let p = 100; ; p *= 10) for (const k of [1, 2.5, 5]) if (max / (p * k) <= most) return p * k;
-}
-const circles = (x: MonthSpent, unit: number) => KINDS.flatMap(([k]) => Array.from({ length: Math.round(x[k] / unit) }, () => k));
 const kindsIn = (x: Omit<MonthSpent, 'month'>) => KINDS.filter(([k]) => x[k] > 0 || k !== 'travel');
-const Key = ({ x }: { x: Omit<MonthSpent, 'month'> }) => <div className="pile-key">{kindsIn(x).map(([k, name]) => <span key={k}><i className={`o-${k}`} />{name} <b>{whole(x[k])}</b></span>)}</div>;
 
-/** One month as it was paid: how much of it was daily, fixed or travel. What is fixed in a usual month is another sum: see Fixed. */
-function Heap({ x, name }: { x: MonthSpent; name: string }) {
-  const unit = unitFor(Math.max(1, x.total), 60);
+/** One month as it was paid: daily, fixed and travel, each a bar out of the whole month. What is fixed in a usual month is another sum: see Fixed. */
+function Kinds({ x, name }: { x: MonthSpent; name: string }) {
+  const kinds = kindsIn(x), parts = percents(kinds.map(([k]) => x[k]));
   return (
-    <Panel title={`${name}實付`} note={`一格 ${yuan(unit)} 元`}>
-      <div key={x.month} className="heap" aria-hidden="true">{circles(x, unit).map((k, i) => <i key={i} className={`o-${k}`} style={{ '--i': i } as CSSProperties} />)}</div>
-      <Key x={x} />
+    <Panel title={`${name}實付`}>
+      <div className="kinds">
+        {kinds.map(([k, kind], i) => (
+          <div key={k}>
+            <span className="use-line"><span>{kind}{x[k] > 0 && <span className="sub">　{parts[i] || '<1'}%</span>}</span><b>{whole(x[k])}</b></span>
+            <Bar share={x.total > 0 ? x[k] / x.total : 0} />
+          </div>
+        ))}
+      </div>
     </Panel>
   );
 }
 
+/** Round sums to draw lines at, four at most. */
+function linesUpTo(max: number): number[] {
+  for (let p = 100; ; p *= 10) for (const k of [1, 2.5, 5]) if (max / (p * k) < 5) return Array.from({ length: Math.floor(max / (p * k)) }, (_, i) => (i + 1) * p * k);
+}
+
 /** A year: its months next to each other. A tap goes to that month. */
-function Piles({ months, here, onPick }: { months: MonthSpent[]; here: Month; onPick: (m: Month) => void }) {
-  const unit = unitFor(Math.max(1, ...months.map((x) => x.total)), 30), of = (k: Bucket) => sum(months.map((x) => x[k]));
+function Months({ months, here, onPick }: { months: MonthSpent[]; here: Month; onPick: (m: Month) => void }) {
+  const top = Math.max(1, ...months.map((x) => x.total)), of = (k: Bucket) => sum(months.map((x) => x[k]));
   const [near, over] = useNear<Month>(), at = months.find((x) => x.month === near && x.month <= here);
+  const year = { daily: of('daily'), fixed: of('fixed'), travel: of('travel'), total: 0 };
   return (
-    <Panel title="每個月" note={at ? `${monthName(at.month)} ${whole(at.total)} 元` : `一格 ${yuan(unit)} 元`}>
+    <Panel title="每個月" note={at && `${monthName(at.month)} ${whole(at.total)} 元`}>
       <div className="piles">
+        <span className="pile-lines" aria-hidden="true">{linesUpTo(top).map((n) => <i key={n} style={{ bottom: `${(n / top) * 100}%` }}>{whole(n)}</i>)}</span>
         {months.map((x, i) => (
           <button key={x.month} type="button" className={cx(x.month === here && 'here')} disabled={x.month > here} aria-label={`看 ${monthName(x.month)}，${whole(x.total)} 元`} onClick={() => onPick(x.month)} {...over(x.month)}>
-            <span className="pile" style={{ '--i': i } as CSSProperties}>{circles(x, unit).map((k, n) => <i key={n} className={`o-${k}`} />)}</span>
+            <span className="pile"><span style={{ '--i': i, height: `${(x.total / top) * 100}%` } as CSSProperties}>{KINDS.map(([k]) => x[k] > 0 && <i key={k} className={`o-${k}`} style={{ flexGrow: x[k] }} />)}</span></span>
             <span>{+x.month.slice(5)}</span>
           </button>
         ))}
       </div>
-      <Key x={{ daily: of('daily'), fixed: of('fixed'), travel: of('travel'), total: 0 }} />
+      <div className="pile-key">{kindsIn(year).map(([k, name]) => <span key={k}><span><i className={`o-${k}`} />{name}</span><b>{whole(year[k])}</b></span>)}</div>
     </Panel>
   );
 }

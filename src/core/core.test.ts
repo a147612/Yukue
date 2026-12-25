@@ -4,7 +4,7 @@ import { budgetFor, categoryUse, dailyUse, fundNow, isOver, summarize, travelFun
 import { addDays, addMonths, dayIn, daysInMonth, weekday } from './dates.ts';
 import { entry, item, sampleBook } from './fixtures.ts';
 import { amounts, creditHeld, dueIn, numberIn } from './instalments.ts';
-import { sum } from './money.ts';
+import { percents, sum } from './money.ts';
 import { due, dueFor, entryFor, occurrences, upcoming } from './recurring.ts';
 import { byHand } from './owner.ts';
 import { forAmount, namesFor, suggest } from './suggest.ts';
@@ -24,6 +24,12 @@ describe('dates', () => {
 
 describe('money', () => {
   it('adds without rounding drift', () => expect(sum([0.1, 0.2])).toBe(0.3));
+  it('gives shares that are 100 together', () => {
+    expect(percents([305, 425, 270])).toEqual([31, 42, 27]);
+    expect(percents([1, 1, 1])).toEqual([34, 33, 33]);
+    expect(percents([9990, 10, 0])).toEqual([100, 0, 0]);
+    expect(percents([0, 0])).toEqual([0, 0]);
+  });
 });
 
 describe('recurring', () => {
