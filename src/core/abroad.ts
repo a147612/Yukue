@@ -39,6 +39,9 @@ export function charged(typed: number, rate: number, inside: boolean, given?: nu
   return { amount: inside ? typed : sum([typed, fee]), fee };
 }
 
+/** Sold from abroad, also in 台幣. Banks here take the fee on it. */
+const SOLD_ABROAD = /^steam(?![a-z])/;
+
 /** Whether to expect a fee: the same thing had one last time, or this is a trip and the last card payment on it had one. */
 export function likelyAbroad(b: Pick<Book, 'entries' | 'categories' | 'payments'>, x: { note: string; categoryId: string | null; date: Day }): boolean {
   const cards = new Set(b.payments.filter((p) => p.type === 'card').map((p) => p.id)), big = bigOf(b.categories), name = fold(x.note);
@@ -48,8 +51,10 @@ export function likelyAbroad(b: Pick<Book, 'entries' | 'categories' | 'payments'
   for (const e of b.entries) {
     if (e.deleted || e.kind !== 'expense' || !e.paymentId || !cards.has(e.paymentId) || e.date > x.date) continue;
     if (trip ? !onTrip(e.categoryId) || e.date < addDays(x.date, -7) : fold(e.note) !== name) continue;
+    // Too small for a fee, so having none says nothing.
+    if (e.fee === undefined && !feeOn(onCard(e), FEE_RATE)) continue;
     const at = (y: Entry) => y.date + (y.time ?? '');
     if (!last || at(e) > at(last) || (at(e) === at(last) && e.createdAt > last.createdAt)) last = e;
   }
-  return last?.fee !== undefined;
+  return last ? last.fee !== undefined : !trip && SOLD_ABROAD.test(name);
 }

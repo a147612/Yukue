@@ -357,6 +357,19 @@ describe('the phone', () => {
       expect(last()).toMatchObject({ amount: 85, note: '好喝茶飲', paymentId: 'wave' });
       expect(entries()).toHaveLength(7);
     });
+    it('tidies the shop of a payment service, and calls it by the name it was given the next time', async () => {
+      const tell = (time: string) => notice({ app: '永豐銀行', body: `信用卡交易約NT$340元\n12月23日 ${time} 在PAYPAL *SEAGULLSHOP交易。` });
+      await tell('12:20');
+      expect(last()).toMatchObject({ amount: 340, note: 'Seagullshop', paymentId: 'wave', time: '12:20', notice: { shop: 'PAYPAL *SEAGULLSHOP' } });
+      await store.put([toRow('u', 'entry', { ...last(), note: '海鷗商店', categoryId: 'fun/game', check: undefined, updatedAt: store.map.get(`entry ${last().id}`)!.updated_at + 1 })]);
+      await tell('12:29');
+      expect(last()).toMatchObject({ note: '海鷗商店', categoryId: 'fun/game', time: '12:29', check: true });
+      expect(last().fee).toBeUndefined();
+    });
+    it('adds the fee for what is sold from abroad', async () => {
+      await notice({ app: '永豐銀行', body: '信用卡交易約NT$400元\n12月23日 12:20 在STEAMGAMES.COM交易。' });
+      expect(last()).toMatchObject({ amount: 406, fee: 6, note: 'Steam', categoryId: 'fun/game', paymentId: 'wave' });
+    });
     it('leaves UBER open until it is told what it was', async () => {
       await store.put([toRow('u', 'entry', entry('2026-12-01', 250, { id: 'ride', note: 'Uber', categoryId: 'move/taxi', updatedAt: 1 }))]);
       const r = await notice({ app: '永豐銀行', title: '消費通知', body: '您於12/23 12:28在UBER消費NT$250元' });

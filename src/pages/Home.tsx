@@ -1,11 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { summarize } from '../core/budget.ts';
-import { categoryFor, relevant, undecided } from '../core/categories.ts';
+import { categoryFor, relevant } from '../core/categories.ts';
 import { addDays, addMonths, dayIn, daysBetween, daysInMonth, monthOf, weekday } from '../core/dates.ts';
 import { cost, owedBy, sum } from '../core/money.ts';
 import { maybeSame } from '../core/notice.ts';
 import { placer } from '../core/owner.ts';
 import { due, entryFor, upcoming, type Due } from '../core/recurring.ts';
+import { undecided } from '../core/shops.ts';
 import { namesFor, suggest } from '../core/suggest.ts';
 import type { Book, Category, Day, Entry, Month } from '../core/types.ts';
 import { save, stamp, useBook, type Change } from '../data/store.ts';

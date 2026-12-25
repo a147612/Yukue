@@ -1,7 +1,8 @@
 import { onCard, price } from './abroad.ts';
-import { bigOf, categoryFor, learned, relevant, waysOf } from './categories.ts';
+import { bigOf, categoryFor, learned, relevant } from './categories.ts';
 import { daysBetween } from './dates.ts';
 import { byHand } from './owner.ts';
+import { waysOf } from './shops.ts';
 import { fold } from './text.ts';
 import type { Book, Day, Entry } from './types.ts';
 

@@ -1,5 +1,5 @@
-import { undecided } from '../core/categories.ts';
 import { frontedIn } from '../core/money.ts';
+import { undecided } from '../core/shops.ts';
 import type { Category, Entry } from '../core/types.ts';
 import { cx } from '../ui/parts.tsx';
 import { yuan } from '../ui/format.ts';

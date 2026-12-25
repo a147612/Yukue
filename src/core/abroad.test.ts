@@ -66,6 +66,12 @@ describe('國外交易手續費', () => {
     expect(far(list, { note: '' })).toBe(false);
     expect(far([...list, entry('2026-12-05', 300, { note: '月費', paymentId: 'card' })], { note: '月費' })).toBe(false);
   });
+  it('is expected for what is sold from abroad, until it had none', () => {
+    const was = (amount: number, fee?: number) => entry('2026-12-05', amount, { note: 'Steam', paymentId: 'card', ...(fee !== undefined && { fee }) });
+    expect([far([], { note: 'Steam' }), far([], { note: 'Steampunk 展' })]).toEqual([true, false]);
+    // 40 has no fee to speak of, so nothing was said by leaving it out.
+    expect([far([was(40)], { note: 'Steam' }), far([was(400)], { note: 'Steam' }), far([was(400), { ...was(812, 12), date: '2026-12-06' }], { note: 'Steam' })]).toEqual([true, false, true]);
+  });
   it('is expected on a trip once a card payment there had one', () => {
     const list = [entry('2026-12-20', 1015, { note: '晚餐', categoryId: 'trip/eat', fee: 15, paymentId: 'card' }), entry('2026-12-21', 5000, { categoryId: 'trip/cash', paymentId: 'cash' })];
     expect(far(list, { note: '車票', categoryId: 'trip/ride' })).toBe(true);

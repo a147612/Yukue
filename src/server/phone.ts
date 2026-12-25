@@ -1,13 +1,14 @@
 import { charged, likelyAbroad, rateOf } from '../core/abroad.ts';
 import { isOver, summarize } from '../core/budget.ts';
 import { cardFor } from '../core/cards.ts';
-import { categoryFor, nameFor, relevant, waysOf } from '../core/categories.ts';
+import { categoryFor, nameFor, relevant } from '../core/categories.ts';
 import { dayIn, daysBetween, monthOf } from '../core/dates.ts';
 import { cost, sum } from '../core/money.ts';
 import { byHand, placer } from '../core/owner.ts';
 import { fromWallet, joined, readNotice, samePayment, walletShop, withoutPlace } from '../core/notice.ts';
 import { readQuick } from '../core/quick.ts';
 import { due } from '../core/recurring.ts';
+import { waysOf } from '../core/shops.ts';
 import { suggest } from '../core/suggest.ts';
 import type { Day, Entry } from '../core/types.ts';
 import type { Desk } from './store.ts';

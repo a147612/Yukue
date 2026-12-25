@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { shares } from './analyse.ts';
 import { categoryUse, summarize } from './budget.ts';
-import { bigOf, bucketsOf, categoryFor, guess, mixedNames, nameFor, relevant, starterCategories, undecided, waysOf, withoutBranch } from './categories.ts';
+import { bigOf, bucketsOf, categoryFor, guess, mixedNames, nameFor, relevant, starterCategories, withoutBranch } from './categories.ts';
 import { entry, sampleBook } from './fixtures.ts';
 import { suggest } from './suggest.ts';
 
@@ -80,20 +80,6 @@ describe('a shop and its branches', () => {
     const told = (note: string) => entry('2026-12-05', 65, { note, notice: { from: 'LINE', text: '', shop: '海風商行' } });
     expect(nameFor('海風商行', [told('海風咖啡')])).toBe('海風咖啡');
     expect(nameFor('海風商行', [told('海風咖啡'), told('御飯糰')])).toBe('海風商行');
-  });
-});
-
-describe('a name that says two things', () => {
-  const rode = entry('2026-12-01', 250, { note: 'Uber', categoryId: 'move/taxi' });
-  it('is not taken for the ride it was last time', () => {
-    for (const s of ['UBER', 'Uber *', 'UBER *PENDING', 'UBER TAIWAN', 'uber help.uber.com']) expect([nameFor(s, [rode]), waysOf(s).map((w) => w.label)]).toEqual(['', ['叫車', '外送']]);
-  });
-  it('is settled when more was said', () => {
-    expect(['UBER *EATS', 'UBER * EATS PENDING', '優食', 'UBER *TRIP', 'Ubertopia'].map((s) => [nameFor(s, [rode]), waysOf(s).length])).toEqual([['Uber Eats', 0], ['Uber Eats', 0], ['Uber Eats', 0], ['Uber', 0], ['Ubertopia', 0]]);
-  });
-  it('stays open until it has a name or was looked at', () => {
-    const e = entry('2026-12-23', 250, { check: true, notice: { from: '', text: '', shop: 'UBER' } });
-    expect([undecided(e), undecided({ ...e, note: '拉麵' }), undecided({ ...e, check: undefined }), undecided({ ...e, notice: { from: '', text: '', shop: '小巷子' } })]).toEqual([true, false, false, false]);
   });
 });
 
