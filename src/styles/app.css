@@ -547,15 +547,15 @@ input::placeholder { color: var(--sub); opacity: 1; }
   .keys button:hover:not(:active) { background: color-mix(in srgb, var(--ink) 7%, var(--field)); }
 
   /* Rows have no edges of their own, so the shade reaches a little beyond them. */
-  :is(a, button):is(.row, .entry, .use, .line-name), .row:has(> button.row-main) { position: relative; isolation: isolate; }
-  :is(a, button):is(.row, .entry, .use, .line-name)::before, .row:has(> button.row-main)::before {
+  :is(a, button):is(.row, .entry, .line-name), .row:has(> button.row-main) { position: relative; isolation: isolate; }
+  :is(a, button):is(.row, .entry, .line-name)::before, .row:has(> button.row-main)::before {
     content: ''; position: absolute; z-index: -1; inset: 0 -10px; border-radius: calc(var(--round) * 18px); background: var(--near); opacity: 0; transition: opacity .18s;
   }
-  :is(a, button):is(.row, .entry, .use, .line-name):hover:not(:disabled)::before, .row:has(> button.row-main:hover)::before { opacity: 1; }
+  :is(a, button):is(.row, .entry, .line-name):hover:not(:disabled)::before, .row:has(> button.row-main:hover)::before { opacity: 1; }
   .row.link > .icon { transition: color .2s; }
   .row.link:hover > .icon:last-child { color: var(--ink); }
   .chip, .cat-blob { transition: background-color .18s, color .2s; }
-  :is(a, button):is(.row, .use, .line-name):hover > .chip, .ask-body:hover > .chip, .ring-key :is(button:hover, .near) > .chip, .cat-grid button:hover .cat-blob { --tint: var(--tint-near); }
+  :is(a, button):is(.row, .line-name):hover > .chip, .ask-body:hover > .chip, .ring-key :is(button:hover, .near) > .chip, .cat-grid button:hover .cat-blob { --tint: var(--tint-near); }
   .looks button:not([aria-pressed='true']):hover .look, .home-icons button:not([aria-pressed='true']):hover img { outline: 2px solid var(--hole); outline-offset: 1px; }
 }
 @media (prefers-reduced-motion: reduce) {

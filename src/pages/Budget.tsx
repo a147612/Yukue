@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { spentByMonth } from '../core/analyse.ts';
-import { budgetFor, categoryUse, dailyUse, spare, summarize, travelUse, type CategoryUse, type Summary } from '../core/budget.ts';
+import { budgetFor, categoryUse, dailyUse, spare, summarize, type CategoryUse, type Summary } from '../core/budget.ts';
 import { bigOf, bucketsOf } from '../core/categories.ts';
 import { addMonths, dayOf, daysInMonth, monthOf } from '../core/dates.ts';
 import { cost, sum } from '../core/money.ts';
@@ -12,7 +12,7 @@ import { useDesk, useToday } from '../ui/hooks.ts';
 import { Chip, cx, money, MoneyInput, Panel, Roll, Seg, Sheet, Switch } from '../ui/parts.tsx';
 import { bigs, smalls } from '../ui/pickers.tsx';
 import { say } from '../ui/toast.ts';
-import { hasFund, TripSheet } from './Hero.tsx';
+import { Trip } from './Trip.tsx';
 
 const PARTS = [['fixed', '固定花費'], ['reserve', '年繳預留'], ['travel', '旅遊基金'], ['daily', '日常']] as const;
 
@@ -44,7 +44,6 @@ function Enough({ book, s }: { book: Book; s: Summary }) {
 export function Budget() {
   const book = useBook(), now = useToday(), desk = useDesk(), m = monthOf(now);
   const [editing, setEditing] = useState<boolean | 'fine'>(false);
-  const [fund, setFund] = useState(false);
   const s = useMemo(() => summarize(book, now), [book, now]);
   const use = useMemo(() => categoryUse(book, now), [book, now]);
   const target = budgetFor(book.budgets, m);
@@ -60,12 +59,12 @@ export function Budget() {
       </div>
     </div>
   );
+  const top = <>{hero}<Split s={s} /><Trip s={s} book={book} now={now} /><Enough book={book} s={s} /></>;
   const daily = use.filter((u) => bucketsOf(book.categories).get(u.categoryId) === 'daily' || cats.get(u.categoryId)?.parentId);
   const list = (
     <Panel title="還剩多少" note={s.plan ? `今天走到第 ${Math.max(1, Math.ceil((dayOf(now) / daysInMonth(m)) * 10))} 格` : ''}>
       {s.plan > 0 && <Use u={dailyUse(s, now)} name="日常" />}
       {daily.map((u) => <Use key={u.categoryId} u={u} cat={cats.get(u.categoryId)} up={cats.get(cats.get(u.categoryId)?.parentId ?? '')} />)}
-      {hasFund(s) && <Use u={travelUse(s, now)} cat={cats.get('trip')} name="旅遊基金" pace={s.travel > 0 ? `每月 +${whole(s.travel)}` : ''} onClick={() => setFund(true)} />}
       {!daily.length && (
         <div className="invite">
           <p>{s.plan ? '這樣就能用了。想管得更細，再分給各個分類。' : '輸入一個月總共想花多少就好，扣掉固定花費之後，這裡會顯示還能花多少。之後每個月自動延續。'}</p>
@@ -76,28 +75,25 @@ export function Budget() {
   );
   return (
     <>
-      {desk ? <div className="cols-2"><div className="col">{hero}<Split s={s} /><Enough book={book} s={s} /></div>{list}</div> : <div className="col">{hero}<Split s={s} /><Enough book={book} s={s} />{list}</div>}
+      {desk ? <div className="cols-2"><div className="col">{top}</div>{list}</div> : <div className="col">{top}{list}</div>}
       <Sheet open={!!editing} onClose={() => setEditing(false)} title="每個月的預算">{editing && <Targets book={book} now={now} s={s} fine={editing === 'fine'} onDone={() => setEditing(false)} />}</Sheet>
-      <TripSheet open={fund} onClose={() => setFund(false)} s={s} book={book} now={now} />
     </>
   );
 }
 
 const PACE: Record<CategoryUse['pace'], string> = { over: '超過了', fast: '花得比較快', even: '照進度', slow: '還很寬裕' };
 
-function Use({ u, cat, up, name, pace = PACE[u.pace], onClick }: { u: CategoryUse; cat?: Category; up?: Category; name?: string; pace?: string; onClick?: () => void }) {
+function Use({ u, cat, up, name }: { u: CategoryUse; cat?: Category; up?: Category; name?: string }) {
   const cells = Array.from({ length: 10 }, (_, i) => Math.max(0, Math.min(1, u.used * 10 - i)));
-  const all = (
-    <>
+  return (
+    <div className={cx('use', u.pace === 'over' && 'past')}>
       {name && !cat ? <span className="chip whole"><Icon name="budget" size={24} /></span> : <Chip cat={cat} size={46} icon={24} />}
       <span className="use-main">
         <span className="use-line"><span>{up && <span className="sub">{up.name}　</span>}{name ?? cat?.name}</span><b>{u.left < 0 ? `超支 ${whole(-u.left)}` : whole(u.left)}</b></span>
-        <span className="use-line"><span className="cells" role="img" aria-label={`用了 ${Math.round(u.used * 100)}%`}>{cells.map((x, i) => <i key={i}><i style={{ scale: x, animationDelay: `${i * 35}ms` }} /></i>)}</span><span className={cx('sub', (u.pace === 'over' || u.pace === 'fast') && 'strong')}>{pace}</span></span>
+        <span className="use-line"><span className="cells" role="img" aria-label={`用了 ${Math.round(u.used * 100)}%`}>{cells.map((x, i) => <i key={i}><i style={{ scale: x, animationDelay: `${i * 35}ms` }} /></i>)}</span><span className={cx('sub', (u.pace === 'over' || u.pace === 'fast') && 'strong')}>{PACE[u.pace]}</span></span>
       </span>
-    </>
+    </div>
   );
-  const className = cx('use', u.pace === 'over' && 'past');
-  return onClick ? <button type="button" className={className} onClick={onClick}>{all}</button> : <div className={className}>{all}</div>;
 }
 
 /** What each category usually takes, a big one with its small ones: the mean of the last three months that have records. */

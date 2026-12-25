@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { byPayment, compare, compareYears, fixedCosts, monthsOf, often, sameDays, shares, spentByMonth, statement, statementDays } from './analyse.ts';
-import { budgetFor, categoryUse, dailyUse, isOver, summarize, travelFund, travelUse, weekendWeight } from './budget.ts';
+import { budgetFor, categoryUse, dailyUse, fundNow, isOver, summarize, travelFund, weekendWeight } from './budget.ts';
 import { addDays, addMonths, dayIn, daysInMonth, weekday } from './dates.ts';
 import { entry, item, sampleBook } from './fixtures.ts';
 import { amounts, creditHeld, dueIn, numberIn } from './instalments.ts';
@@ -116,8 +116,8 @@ describe('budget', () => {
     const b = sampleBook(), before = summarize(b, TODAY, 1);
     b.entries.push(entryFor({ item: b.recurring[3], date: '2026-12-01' }, 1), entry('2026-12-12', 9000, { categoryId: 'trip' }));
     expect(summarize(b, TODAY, 1)).toEqual({ ...before, travelSpent: 9000 });
-    expect(travelUse(summarize(b, TODAY, 1), TODAY)).toMatchObject({ limit: 15000, spent: 9000, left: 6000, pace: 'even' });
-    expect(travelUse({ ...before, travelSpent: 15001 }, TODAY)).toMatchObject({ left: -1, pace: 'over' });
+    expect(fundNow(summarize(b, TODAY, 1))).toEqual({ held: 15000, left: 6000 });
+    expect(fundNow({ ...before, travelSpent: 15001 })).toEqual({ held: 15000, left: -1 });
   });
 
   it('carries the travel fund over since 2027, what is left and what is missing', () => {
@@ -129,8 +129,8 @@ describe('budget', () => {
     expect(at('2026-12-23')).toEqual([0, 10000, 21000]);
     expect([at('2027-01-15'), at('2027-02-15'), at('2027-03-15'), at('2027-04-15'), at('2027-05-15')]).toEqual([[0, 10000, 0], [10000, 10000, 4000], [16000, 10000, 0], [26000, 10000, 50000], [-14000, 10000, 0]]);
     expect(travelFund(b, '2027-05').map((x) => x.left)).toEqual([10000, 16000, 26000, -14000, -4000]);
-    expect(travelUse(summarize(b, '2027-03-15', 1), '2027-03-15')).toMatchObject({ limit: 26000, left: 26000, pace: 'even' });
-    expect(travelUse(summarize(b, '2027-05-15', 1), '2027-05-15')).toMatchObject({ left: -4000, pace: 'over' });
+    expect(fundNow(summarize(b, '2027-03-15', 1))).toEqual({ held: 26000, left: 26000 });
+    expect(fundNow(summarize(b, '2027-05-15', 1))).toEqual({ held: -4000, left: -4000 });
     // Only the month's own share comes off what can be spent day to day.
     expect(summarize(b, '2027-05-15', 1).daily).toBe(sum([summarize(b, '2027-05-15', 1).plan, -10000, -summarize(b, '2027-05-15', 1).fixed, -summarize(b, '2027-05-15', 1).reserve]));
     // Trips before there was a fund owe it nothing.

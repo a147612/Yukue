@@ -161,11 +161,8 @@ function useOf(categoryId: string, limit: number, spent: number, m: Month, now: 
 
 /** Daily spending as a whole, for a budget that is one total. */
 export const dailyUse = (s: Summary, now: Day): CategoryUse => useOf('', s.daily, s.spent, s.month, now);
-/** The travel fund, with what it held before. Trips do not go by the days of a month, so it is never too fast, only over. */
-export function travelUse(s: Summary, now: Day): CategoryUse {
-  const u = useOf('trip', sum([s.travelBefore, s.travel]), s.travelSpent, s.month, now);
-  return u.left < 0 ? { ...u, used: Math.max(1.01, u.used), pace: 'over' } : { ...u, pace: 'even' };
-}
+/** The travel fund with what it held before, and what trips left of it: below zero once they took more. */
+export const fundNow = (s: Summary): { held: number; left: number } => ({ held: sum([s.travelBefore, s.travel]), left: sum([s.travelBefore, s.travel, -s.travelSpent]) });
 
 /** How each category stands against its target, for categories that have one. A big one includes its small ones. */
 export function categoryUse(b: Book, now: Day, m: Month = monthOf(now)): CategoryUse[] {

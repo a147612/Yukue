@@ -21,7 +21,7 @@ import { Chip, cx, LinkRow, money, MoneyInput, Panel, Roll } from '../ui/parts.t
 import { Tinted } from '../ui/pickers.tsx';
 import { say } from '../ui/toast.ts';
 import { Split } from './Budget.tsx';
-import { Hero, Trip } from './Hero.tsx';
+import { Hero } from './Hero.tsx';
 
 export function Home() {
   const book = useBook(), now = useToday(), desk = useDesk();
@@ -29,7 +29,7 @@ export function Home() {
   const left = daysBetween(now, dayIn(monthOf(now), 31)) + 1;
   const planned = s.plan > 0;
   // What waits for an answer comes before what was spent, since an answer may add to it.
-  const top = <><Hero s={s} now={now} left={left} /><Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} /><Today book={book} now={now} /><Trip s={s} book={book} now={now} /></>;
+  const top = <><Hero s={s} now={now} left={left} /><Begin book={book} /><Checks book={book} now={now} /><Pending book={book} now={now} /><Today book={book} now={now} /></>;
   if (desk) {
     return (
       <div className="cols-3">
