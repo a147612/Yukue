@@ -42,19 +42,25 @@ export function Home() {
   return <div className="col">{top}<Calendar book={book} now={now} perDay={s.daily / daysInMonth(s.month)} /><Owing book={book} /><Soon book={book} now={now} /></div>;
 }
 
-/** 今天花了: all that was spent today, with bills and trips, since the sum is that of the list. What each took is told once there is more than one of them: 今天還能花 goes by 日常 alone. */
+/** 今天花了: all that was spent today, with bills and trips, since the sum is that of the list. What each took is told once there is more than one of them: 今天還能花 goes by 日常 alone. Before the first record of the day, the last day with any stands under it. */
 function Today({ book, now }: { book: Book; now: Day }) {
   const [all, setAll] = useState(false);
   const cats = useMemo(() => new Map(book.categories.map((c) => [c.id, c])), [book.categories]);
   const list = useMemo(() => book.entries.filter((e) => !e.deleted && e.kind === 'expense' && e.date === now && (e.amount > 0 || e.fronted)).sort(newestFirst), [book.entries, now]);
   const place = useMemo(() => placer(book), [book]);
   const parts = ([['daily', '日常'], ['fixed', '固定'], ['travel', '旅遊']] as const).map(([id, name]) => ({ name, spent: sum(list.filter((e) => place(e) === id).map(cost)) })).filter((x) => x.spent > 0);
+  const last = useMemo(() => {
+    const before = list.length ? [] : book.entries.filter((e) => !e.deleted && e.kind === 'expense' && e.date < now && cost(e) > 0);
+    const date = before.reduce((d, e) => (e.date > d ? e.date : d), '');
+    return date && { date, spent: sum(before.filter((e) => e.date === date).map(cost)) };
+  }, [book.entries, list, now]);
   // One more than fits is shown rather than counted.
   const shown = all || list.length <= 6 ? list : list.slice(0, 5);
   return (
-    <section className="panel today-list" aria-label="今天花了">
+    <section className={cx('panel today-list', !list.length && 'today-empty')} aria-label="今天花了">
       <header className="tally"><h2>今天花了</h2><Roll value={sum(list.map(cost))} /></header>
       {parts.length > 1 && <p className="sub">{parts.map((x) => `${x.name} ${whole(x.spent)}`).join('，')}</p>}
+      {last && <p className="last"><span>{dayNear(last.date, now)}花了</span><span>{whole(last.spent)}</span></p>}
       {shown.map((e) => <EntryRow key={e.id} e={e} cat={cats.get(e.categoryId)} />)}
       {shown.length < list.length && <button type="button" className="add-here" onClick={() => setAll(true)}>還有 {list.length - shown.length} 筆</button>}
     </section>

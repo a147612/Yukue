@@ -127,8 +127,9 @@ i { font-style: normal; }
 .tally .sub { margin-left: auto; font-size: 14px; font-weight: 400; }
 .tally b, .tally .roll { font: var(--num-small) 27px/1.12 var(--num-font); }
 .tally > h2 + .roll { margin-left: auto; }
-.today-list { padding: 14px 18px; }
+.panel.today-empty { padding-block: 13px 16px; }
 .today-list > .tally:not(:last-child) { padding-bottom: 6px; }
+.today-list > .last { display: flex; justify-content: space-between; gap: 12px; color: var(--sub); font-size: 15px; line-height: 1.4; }
 .today-list > .sub { margin-top: -4px; padding-bottom: 6px; font-size: 14px; }
 .today-list > .entry { animation: rise .35s var(--out) backwards; }
 .today-list > .add-here { margin-bottom: -8px; }
