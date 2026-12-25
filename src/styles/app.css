@@ -52,9 +52,15 @@ i { font-style: normal; }
   position: absolute; z-index: 5; inset: auto 18px calc(var(--bottom) * .6 + 16px); display: flex; justify-content: space-between; pointer-events: none;
 }
 .dock > * { pointer-events: auto; }
-.tabs { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); }
-.tabs a { position: relative; display: flex; align-items: center; justify-content: center; color: var(--nav); transition: color .25s, scale .25s; }
-.tabs a[aria-current] { color: var(--ink); }
+.tabs { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); touch-action: none; -webkit-user-select: none; user-select: none; }
+.tabs a { position: relative; display: flex; align-items: center; justify-content: center; color: var(--nav); transition: color .25s, scale .25s; -webkit-touch-callout: none; -webkit-user-drag: none; }
+.tabs a.on { color: var(--ink); }
+.tabs .icon { transition: scale .45s cubic-bezier(.3, 1.9, .5, 1); }
+/* Held: the knob comes off the bar and stretches a little with speed, and the icon it passes swells. */
+.tabs.held { cursor: grabbing; }
+.tabs.held a { scale: 1; }
+.tabs.held a.on .icon { scale: 1.18; }
+.tabs.held .knob { scale: calc(1.07 + var(--pull, 0)) calc(1.13 - var(--pull, 0)); box-shadow: 0 5px 16px rgba(0, 0, 0, .2); transition: translate 0s, scale .2s var(--out), box-shadow .2s, opacity .2s; }
 .dock .tabs {
   width: 268px; padding: 4px; border-radius: calc(var(--round) * 32px); background: var(--glass); box-shadow: inset 0 0 0 1px var(--glass-edge);
   -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5);
@@ -62,7 +68,7 @@ i { font-style: normal; }
 .dock .tabs a { flex-direction: column; gap: 1px; height: 54px; font-size: 11px; font-weight: 500; }
 .knob {
   position: absolute; left: 4px; top: 4px; bottom: 4px; width: calc((100% - 8px) / var(--n, 3)); border-radius: calc(var(--round) * 28px); background: var(--knob);
-  transform: translateX(calc(var(--at) * 100%)); transition: transform .5s cubic-bezier(.3, 1.35, .5, 1), opacity .2s;
+  translate: calc(var(--at) * 100%); transition: translate .5s cubic-bezier(.3, 1.35, .5, 1), scale .5s cubic-bezier(.3, 1.6, .5, 1), box-shadow .3s, opacity .2s;
 }
 .knob.gone { opacity: 0; }
 .plus { display: flex; align-items: center; justify-content: center; gap: 6px; width: 62px; height: 62px; border-radius: calc(var(--round) * 31px); background: var(--key); color: var(--inverse); }
@@ -541,7 +547,7 @@ input::placeholder { color: var(--sub); opacity: 1; }
   }
   .ask { background-image: linear-gradient(var(--lit), var(--lit)); }
   :is(.pill, .round, .save-side, .add-row, .add-here, .when-pill, .field, .line input, .line select, .abroad-fee input, .trip, .day, .piles button, .ring-key button):hover:not(:disabled),
-  .ring-key .near, .seg button:not([aria-pressed='true']):hover, .tabs a:not([aria-current]):hover, .switch:hover i, .ask:has(> .ask-body:hover) { --lit: var(--near); }
+  .ring-key .near, .seg button:not([aria-pressed='true']):hover, .tabs a:not(.on):hover, .switch:hover i, .ask:has(> .ask-body:hover) { --lit: var(--near); }
   .pill[aria-pressed='true']:hover:not(:disabled), .weekdays .round[aria-pressed='true']:hover, .tickable.ticked .round:hover, .round.ink:hover:not(:disabled), .plus:hover, .save:hover:not(:disabled), .toast button:hover, .switch[aria-checked='true']:hover i { --lit: var(--near-key); }
   :is(.seg button, .tabs a):hover, :is(.add-here, .pill.clear):hover, .cat-grid button:hover, .piles button:hover:not(:disabled), .looks button:hover, .home-icons button:hover { color: var(--ink); }
   a.sub:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type JSX } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
 import { tidy } from './core/tidy.ts';
 import { recordDue } from './data/daily.ts';
 import { getBook, saveTidied, useBook, useReady } from './data/store.ts';
@@ -25,6 +25,7 @@ import { dayLong } from './ui/format.ts';
 import { calm, useDesk, useToday } from './ui/hooks.ts';
 import { cx, ToastLine } from './ui/parts.tsx';
 import { swap, usePath } from './ui/router.ts';
+import { Tabs } from './ui/Tabs.tsx';
 
 const TABS = [['/', '月曆', 'home'], ['/budget', '預算', 'budget'], ['/analysis', '分析', 'analysis']] as const;
 const PAGES: Record<string, () => JSX.Element | null> = {
@@ -53,12 +54,7 @@ export function App() {
   const tab = TABS.findIndex((t) => t[0] === path);
   const plus = <button type="button" className="plus" aria-label="記一筆" onClick={() => openEntry({ is: 'new' })}><Icon name="plus" size={desk ? 20 : 26} width={1.5} />{desk && '記一筆'}</button>;
   const tools = <span className="tools"><a className="round" href="#/search" aria-label="找紀錄"><Icon name="search" size={20} /></a><a className="round" href="#/settings" aria-label="設定"><Icon name="settings" size={20} /></a></span>;
-  const nav = (
-    <nav aria-label="主要頁面" className="tabs" style={{ '--at': Math.max(0, tab) } as CSSProperties}>
-      <span aria-hidden="true" className={cx('knob', tab < 0 && 'gone')} />
-      {TABS.map(([to, name, icon]) => <a key={to} href={`#${to}`} aria-current={to === path ? 'page' : undefined}><Icon name={icon} size={desk ? 20 : 22} />{name}</a>)}
-    </nav>
-  );
+  const nav = <Tabs tabs={TABS} tab={tab} size={desk ? 20 : 22} />;
   return (
     <div className="app">
       {desk && <header className="desk-head"><span className="brand">ゆくえ</span>{nav}<span className="desk-end"><span className="sub">{dayLong(now)}</span>{path !== '/' && plus}{tools}</span></header>}
