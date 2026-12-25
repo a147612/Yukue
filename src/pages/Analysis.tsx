@@ -166,7 +166,7 @@ function Where({ book, at: { p, name, now, until } }: { book: Book; at: View }) 
         </div>
       )}
       <Sheet open={!!open} onClose={() => setOpen(null)} title={open ? `${nameOf(open)}，${name}` : ''}>
-        <div className="sheet-list">{list.map((e) => <EntryRow key={e.id} e={e} date={e.date === now ? '今天' : dayName(e.date)} />)}</div>
+        <div className="sheet-list dated">{list.map((e) => <EntryRow key={e.id} e={e} date={e.date === now ? '今天' : dayName(e.date)} />)}</div>
       </Sheet>
     </Panel>
   );

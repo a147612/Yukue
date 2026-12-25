@@ -12,13 +12,16 @@ export function frontedLine(e: Entry): string {
   return `幫${who.every(Boolean) ? [...new Set(who)].join('、') : '別人'}墊 ${yuan(frontedIn(e))}${e.fronted.every((f) => f.returnedOn) ? '，還了' : ''}`;
 }
 
-/** One record in a list. A tap opens it. */
+/** One record in a list. A tap opens it. With `date` it is a line of a `dated` list, where dates and categories each have a column of their own. */
 export function EntryRow({ e, cat, date }: { e: Entry; cat?: Category; date?: string }) {
   const name = e.note || cat?.name || '沒有分類', saving = e.kind === 'saving';
+  const about = [saving && (e.back ? '拿回來' : '存下來'), frontedLine(e) || (e.note ? cat?.name : '')];
   return (
     <button type="button" className="entry" onClick={() => openEntry({ is: 'edit', entry: e })}>
       <Tinted cat={cat} />
-      <span className="entry-name"><span>{name}</span><span className="sub">{[date, saving && (e.back ? '拿回來' : '存下來'), frontedLine(e) || (e.note ? cat?.name : ''), !date && !e.fronted?.length && e.time].filter(Boolean).join('　')}</span></span>
+      {date
+        ? <><span className="entry-name">{name}</span><span className="sub">{date}</span><span className="sub">{about.filter(Boolean).join('　')}</span></>
+        : <span className="entry-name"><span>{name}</span><span className="sub">{[...about, !e.fronted?.length && e.time].filter(Boolean).join('　')}</span></span>}
       <span className={cx('entry-amt', saving && 'aside')}>{e.kind === 'income' ? '+' : ''}{yuan(e.amount)}</span>
     </button>
   );

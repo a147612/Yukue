@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FUND_SINCE, fundNow, travelFund, type Summary } from '../core/budget.ts';
+import { fundNow, travelFund, type Summary } from '../core/budget.ts';
 import { monthOf } from '../core/dates.ts';
 import { cost, sum } from '../core/money.ts';
 import { placer } from '../core/owner.ts';
@@ -57,13 +57,9 @@ const hasFund = (s: Summary): boolean => s.travel > 0 || s.travelBefore !== 0;
 function TripSheet({ open, onClose, s, book, now }: { open: boolean; onClose: () => void; s: Summary; book: Book; now: Day }) {
   const list = useMemo(() => { const place = placer(book); return book.entries.filter((e) => !e.deleted && e.kind === 'expense' && monthOf(e.date) === s.month && place(e) === 'travel').sort(newestFirst); }, [book, s.month]);
   const fund = useMemo(() => travelFund(book, s.month).toReversed().slice(0, 12), [book, s.month]);
-  const cats = new Map(book.categories.map((c) => [c.id, c])), has = hasFund(s), carries = s.month >= FUND_SINCE;
+  const cats = new Map(book.categories.map((c) => [c.id, c])), has = hasFund(s);
   return (
     <Sheet open={open} onClose={onClose} title={has ? '旅遊基金' : `旅遊，${monthName(s.month)}`}>
-      <p className="explain">
-        {!has ? '旅遊和日常還能花的錢分開算。在預算裡可以設每個月的旅遊基金。'
-          : `每個月存 ${whole(s.travel)}，和日常還能花的錢分開算。${carries ? '' : `${monthLong(FUND_SINCE, now)}開始累積：`}沒用完的存到下個月，超過的從後面的月份補回來。`}
-      </p>
       {has && (
         <table className="fund">
           <thead><tr><th scope="col">月份</th><th scope="col">存入</th><th scope="col">花了</th><th scope="col">剩下</th></tr></thead>
@@ -71,7 +67,7 @@ function TripSheet({ open, onClose, s, book, now }: { open: boolean; onClose: ()
         </table>
       )}
       {list.length > 0 && <h3 className="sheet-part"><span>{monthName(s.month)}花的</span><span className="sub">{list.length} 筆，{whole(sum(list.map(cost)))} 元</span></h3>}
-      <div className="sheet-list">{list.map((e) => <EntryRow key={e.id} e={e} cat={cats.get(e.categoryId)} date={e.date === now ? '今天' : dayName(e.date)} />)}</div>
+      <div className="sheet-list dated">{list.map((e) => <EntryRow key={e.id} e={e} cat={cats.get(e.categoryId)} date={e.date === now ? '今天' : dayName(e.date)} />)}</div>
     </Sheet>
   );
 }

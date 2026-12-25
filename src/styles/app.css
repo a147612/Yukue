@@ -248,6 +248,13 @@ i { font-style: normal; }
 .entry-name > span { overflow: hidden; text-overflow: ellipsis; }
 .entry-name > span:first-child { flex-shrink: 0; max-width: 70%; }
 .entry-amt { font-size: 18px; }
+/* Rows with a date: the name has a line to itself, and under it dates and categories each start where the ones above do. */
+.dated { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; column-gap: 12px; }
+.dated > .entry { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: 1px 12px; padding: 8px 0; text-align: left; }
+.dated > .entry > :is(.tinted, .entry-amt) { grid-row: 1 / span 2; }
+.dated .entry-name { display: block; grid-column: 2 / span 2; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.dated .sub { grid-row: 2; line-height: 1.4; }
+.dated .entry-amt { grid-column: 4; text-align: right; }
 /* Put aside: not among what was spent that day. */
 .entry-amt.aside { color: var(--sub); }
 .legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; padding: 10px 0 4px; font-size: 11px; color: var(--sub); }

@@ -19,6 +19,9 @@ export function dayNear(d: Day, now: Day): string {
   return near ?? (d.slice(0, 4) === now.slice(0, 4) ? dayName(d) : `${d.slice(0, 4)} 年 ${dayName(d)}`);
 }
 
+/** The same for a column of dates, where another year is written short. */
+export const dayInList = (d: Day, now: Day): string => (d.slice(0, 4) === now.slice(0, 4) ? dayNear(d, now) : d.split('-').map(Number).join('/'));
+
 export function ruleText(r: Rule): string {
   if (r.every === 'week') {
     const days = [...r.weekdays].sort();

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { fold } from '../core/text.ts';
 import { aside, cost, paidOut, sum } from '../core/money.ts';
 import { useBook } from '../data/store.ts';
-import { dayNear, newestFirst, whole, yuan } from '../ui/format.ts';
+import { dayInList, newestFirst, whole, yuan } from '../ui/format.ts';
 import { useToday } from '../ui/hooks.ts';
 import { Panel, TopBar } from '../ui/parts.tsx';
 import { EntryRow } from '../entry/EntryRow.tsx';
@@ -29,7 +29,7 @@ export function Search() {
         <input className="field" type="search" aria-label="找紀錄" placeholder="名字、分類、金額或日期" value={text} onChange={(e) => setText(e.target.value)} autoFocus autoComplete="off" enterKeyHint="search" />
         {text.trim() && (
           <Panel title={list.length ? `${yuan(list.length)} 筆` : '沒有找到'} note={list.length ? totals : ''}>
-            {list.slice(0, 200).map((e) => <EntryRow key={e.id} e={e} cat={cats.get(e.categoryId)} date={dayNear(e.date, now)} />)}
+            <div className="dated">{list.slice(0, 200).map((e) => <EntryRow key={e.id} e={e} cat={cats.get(e.categoryId)} date={dayInList(e.date, now)} />)}</div>
             {list.length > 200 && <p className="none">只列出最近 200 筆，多打幾個字可以找得更準</p>}
           </Panel>
         )}
