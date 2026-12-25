@@ -2,14 +2,14 @@ import { useMemo, useState } from 'react';
 import { spentByMonth } from '../core/analyse.ts';
 import { budgetFor, categoryUse, dailyUse, spare, summarize, type CategoryUse, type Summary } from '../core/budget.ts';
 import { bigOf, bucketsOf } from '../core/categories.ts';
-import { addMonths, dayOf, daysInMonth, monthOf } from '../core/dates.ts';
+import { addMonths, monthOf } from '../core/dates.ts';
 import { cost, sum } from '../core/money.ts';
 import type { Book, Budget as BudgetRecord, Category, Day, Month } from '../core/types.ts';
 import { save, stamp, useBook, type Change } from '../data/store.ts';
 import { Icon } from '../ui/Icons.tsx';
 import { monthName, whole } from '../ui/format.ts';
 import { useDesk, useToday } from '../ui/hooks.ts';
-import { Chip, cx, money, MoneyInput, Panel, Roll, Seg, Sheet, Switch } from '../ui/parts.tsx';
+import { Bar, Chip, cx, money, MoneyInput, Panel, Roll, Seg, Sheet, Switch } from '../ui/parts.tsx';
 import { bigs, smalls } from '../ui/pickers.tsx';
 import { say } from '../ui/toast.ts';
 import { Trip } from './Trip.tsx';
@@ -62,7 +62,7 @@ export function Budget() {
   const top = <>{hero}<Split s={s} /><Trip s={s} book={book} now={now} /><Enough book={book} s={s} /></>;
   const daily = use.filter((u) => bucketsOf(book.categories).get(u.categoryId) === 'daily' || cats.get(u.categoryId)?.parentId);
   const list = (
-    <Panel title="還剩多少" note={s.plan ? `今天走到第 ${Math.max(1, Math.ceil((dayOf(now) / daysInMonth(m)) * 10))} 格` : ''}>
+    <Panel title="還剩多少" note={s.plan ? `離月底 ${s.days.length} 天` : ''}>
       {s.plan > 0 && <Use u={dailyUse(s, now)} name="日常" />}
       {daily.map((u) => <Use key={u.categoryId} u={u} cat={cats.get(u.categoryId)} up={cats.get(cats.get(u.categoryId)?.parentId ?? '')} />)}
       {!daily.length && (
@@ -81,16 +81,16 @@ export function Budget() {
   );
 }
 
-const PACE: Record<CategoryUse['pace'], string> = { over: '超過了', fast: '花得比較快', even: '照進度', slow: '還很寬裕' };
-
+/** One target: the bar is all of it, the filled part is spent. Past it, the bar is all that was spent, and what is too much has the warning colour. */
 function Use({ u, cat, up, name }: { u: CategoryUse; cat?: Category; up?: Category; name?: string }) {
-  const cells = Array.from({ length: 10 }, (_, i) => Math.max(0, Math.min(1, u.used * 10 - i)));
+  const over = u.left < 0, had = Math.max(0, u.limit);
   return (
-    <div className={cx('use', u.pace === 'over' && 'past')}>
+    <div className={cx('use', over && 'past')}>
       {name && !cat ? <span className="chip whole"><Icon name="budget" size={24} /></span> : <Chip cat={cat} size={46} icon={24} />}
       <span className="use-main">
-        <span className="use-line"><span>{up && <span className="sub">{up.name}　</span>}{name ?? cat?.name}</span><b>{u.left < 0 ? `超支 ${whole(-u.left)}` : whole(u.left)}</b></span>
-        <span className="use-line"><span className="cells" role="img" aria-label={`用了 ${Math.round(u.used * 100)}%`}>{cells.map((x, i) => <i key={i}><i style={{ scale: x, animationDelay: `${i * 35}ms` }} /></i>)}</span><span className={cx('sub', (u.pace === 'over' || u.pace === 'fast') && 'strong')}>{PACE[u.pace]}</span></span>
+        <span className="use-line"><span>{up && <span className="sub">{up.name}　</span>}{name ?? cat?.name}</span><span className="use-left">{over ? '超過' : '還剩'} <b>{whole(Math.abs(u.left))}</b></span></span>
+        {over ? <span className="over-bar" aria-hidden="true"><span style={{ flexGrow: had }} /><i style={{ flexGrow: sum([u.spent, -had]) }} /></span> : <Bar share={u.used} />}
+        <span className="use-line sub"><span>花了 {whole(u.spent)}{u.pace === 'fast' && <span className="strong">，偏快</span>}</span><span>預算 {whole(u.limit).replace('-', '−')}</span></span>
       </span>
     </div>
   );

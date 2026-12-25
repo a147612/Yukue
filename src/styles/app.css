@@ -282,17 +282,13 @@ i { font-style: normal; }
 .thirds > span { display: flex; flex-direction: column; }
 .thirds .sub { font-size: 14px; }
 .thirds b { font-size: 20px; }
-.use { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; }
-.use-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.use b { font-size: 22px; line-height: 1.3; }
-.use .use-line:last-child { align-items: center; }
-.use-line > .sub { white-space: nowrap; }
-.cells { display: grid; grid-template-columns: repeat(10, 13px); gap: 5px; }
-.cells > i { width: 13px; height: 13px; border-radius: calc(var(--round) * 50%); box-shadow: inset 0 0 0 1px var(--hole); }
-.cells > i > i { display: block; width: 100%; height: 100%; border-radius: calc(var(--round) * 50%); background: var(--key); transition: scale .6s var(--spring); animation: grow .5s var(--pop) backwards; }
-.use.past b, .use.past .sub.strong { color: var(--over); }
-.use.past .cells > i { box-shadow: none; }
-.use.past .cells > i > i { background: var(--over); }
+.use { display: flex; align-items: center; gap: 14px; width: 100%; padding: 11px 0; }
+.use-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.use-line > * { white-space: nowrap; }
+.use-left { font-size: 14px; color: var(--sub); }
+.use b { font-size: 22px; line-height: 1.3; color: var(--ink); }
+.use :is(.bar, .over-bar) { height: 10px; border-radius: calc(var(--round) * 5px); }
+.use.past :is(.use-left, b) { color: var(--over); }
 .invite { display: flex; flex-direction: column; gap: 14px; padding: 6px 0 10px; color: var(--sub); }
 
 /* ---- analysis ---- */
