@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { nameFor } from './categories.ts';
 import { entry } from './fixtures.ts';
-import { plainName, undecided, waysOf } from './shops.ts';
+import { otherWays, plainName, waysOf } from './shops.ts';
 
 describe('what a payment puts around a name', () => {
   it.each([
     ['WL *SEAGULL PURCHASE', 'Seagull'], ['PAYPAL *SEAGULLINC', 'Seagullinc'], ['PayPal *Seagull Shop', 'Seagull Shop'], ['SQ *SEA GULL CAFE', 'Sea Gull Cafe'], ['Seagull.com 4255550100', 'Seagull'], ['SEAGULL.COM/BILL', 'Seagull'],
     ['SEAGULL TAIPEI CITY TWN', 'Seagull'], ['GOOGLE *YOUTUBEPREMIUM', 'YouTube Premium'], ['OPENAI *CHATGPT SUBSCR', 'ChatGPT'],
     ['綠界－小巷子', '小巷子'], ['連加＊小巷子 車站店', '小巷子 車站店'], ['LINE Pay*小巷子', '小巷子'], ['街口電支－海星', '海星'],
+    ['SEAGULL FOODS CO., LTD.', 'Seagull Foods'], ['Seagull Inc.', 'Seagull'], ['海星食品股份有限公司', '海星食品'],
     // These are names as they stand.
-    ['IKEA', 'IKEA'], ['Made in Taiwan', 'Made in Taiwan'], ['小巷子', '小巷子'], ['A-MAY 小館', 'A-MAY 小館'], ['Paypal', 'Paypal'], ['街口早餐', '街口早餐'], ['', ''],
+    ['IKEA', 'IKEA'], ['Costa Inca', 'Costa Inca'], ['Made in Taiwan', 'Made in Taiwan'], ['小巷子', '小巷子'], ['A-MAY 小館', 'A-MAY 小館'], ['Paypal', 'Paypal'], ['街口早餐', '街口早餐'], ['', ''],
   ])('%s is %s', (shop, want) => expect(plainName(shop)).toBe(want));
 });
 
@@ -32,14 +33,14 @@ describe('a name given by hand', () => {
 
 describe('a name that says two things', () => {
   const rode = entry('2026-12-01', 250, { note: 'Uber', categoryId: 'move/taxi' });
-  it('is not taken for the ride it was last time', () => {
-    for (const s of ['UBER', 'Uber *', 'UBER *PENDING', 'UBER TAIWAN', 'uber help.uber.com']) expect([nameFor(s, [rode]), waysOf(s).map((w) => w.label)]).toEqual(['', ['叫車', '外送']]);
+  it('is taken for a delivery, also when it was a ride the last time', () => {
+    for (const s of ['UBER', 'Uber *', 'UBER *PENDING', 'UBER TAIWAN', 'uber help.uber.com', 'UBER FORMOSA CO., LTD.', 'Uber Formosa Co.Ltd', '優步福爾摩沙股份有限公司']) expect([s, nameFor(s, [rode]), waysOf(s).map((w) => w.label)]).toEqual([s, 'Uber Eats', ['外送', '叫車']]);
   });
   it('is settled when more was said', () => {
     expect(['UBER *EATS', 'UBER * EATS PENDING', '優食', 'UBER *TRIP', 'Ubertopia'].map((s) => [nameFor(s, [rode]), waysOf(s).length])).toEqual([['Uber Eats', 0], ['Uber Eats', 0], ['Uber Eats', 0], ['Uber', 0], ['Ubertopia', 0]]);
   });
-  it('stays open until it has a name or was looked at', () => {
-    const e = entry('2026-12-23', 250, { check: true, notice: { from: '', text: '', shop: 'UBER' } });
-    expect([undecided(e), undecided({ ...e, note: '拉麵' }), undecided({ ...e, check: undefined }), undecided({ ...e, notice: { from: '', text: '', shop: '小巷子' } })]).toEqual([true, false, false, false]);
+  it('may be the other one until it was looked at', () => {
+    const e = entry('2026-12-23', 250, { note: 'Uber Eats', check: true, notice: { from: '', text: '', shop: 'UBER' } }), other = (x: object) => otherWays({ ...e, ...x }).map((w) => w.note);
+    expect([other({}), other({ note: 'Uber' }), other({ check: undefined }), other({ notice: { from: '', text: '', shop: '小巷子' } }), other({ notice: undefined })]).toEqual([['Uber'], ['Uber Eats'], [], [], []]);
   });
 });

@@ -2,13 +2,13 @@ import { onCard, price } from './abroad.ts';
 import { bigOf, categoryFor, learned, relevant } from './categories.ts';
 import { daysBetween } from './dates.ts';
 import { byHand } from './owner.ts';
-import { waysOf } from './shops.ts';
+import { otherWays, type Way, waysOf } from './shops.ts';
 import { fold } from './text.ts';
 import type { Book, Day, Entry } from './types.ts';
 
 export interface Suggestion {
   note: string;
-  /** What to write on the button instead of the name: 外送 for Uber Eats. */
+  /** What to write on the button instead of the name: 是叫車 for Uber. */
   label?: string;
   amount: number;
   /** Of the amount, when it was paid abroad. */
@@ -102,12 +102,15 @@ export function savingNames(book: Book, now: Day, limit = 6): { note: string; ca
   return [...by.values()].slice(0, limit);
 }
 
-/** 這筆花在哪裡: for a payment that came without a name. What cost the same before comes first, then what is recorded most. Where the shop's name says two things, those come first, and after them only what cost the same and is of their kind. */
+/** 這筆花在哪裡: for a payment that came without a name. What cost the same before comes first, then what is recorded most. Where the shop's name says two things, the other one comes first, and after it only what cost the same and is of their kind. */
 export function namesFor(e: Entry, book: Book, now: Day, limit = 6): Suggestion[] {
   const past = relevant(byHand(book, now), book.categories, false).filter((x) => x.id !== e.id && (!x.paymentId || !e.paymentId || x.paymentId === e.paymentId));
   const same = suggest(past, '', now, limit, (x) => onCard(x) === onCard(e)), names = new Set(same.map((s) => fold(s.note)));
-  const ways = waysOf(e.notice?.shop ?? '').map((w) => ({ note: w.note, label: w.label, amount: e.amount, categoryId: categoryFor(w.note, past, book.categories) ?? 'other', paymentId: e.paymentId, count: 0 }));
-  const big = bigOf(book.categories), kind = (id: string) => big.get(id) ?? id, kinds = ways.map((w) => kind(w.categoryId));
-  if (ways.length) return [...ways, ...same.filter((s) => kinds.includes(kind(s.categoryId)) && !ways.some((w) => fold(w.note) === fold(s.note)))].slice(0, limit);
+  const ways = waysOf(e.notice?.shop ?? '');
+  if (ways.length) {
+    const at = (w: Way) => categoryFor(w.note, past, book.categories) ?? 'other', big = bigOf(book.categories), kind = (id: string) => big.get(id) ?? id, kinds = ways.map((w) => kind(at(w)));
+    const others = otherWays(e).map((w) => ({ note: w.note, label: `是${w.label}`, amount: e.amount, categoryId: at(w), paymentId: e.paymentId, count: 0 }));
+    return [...others, ...same.filter((s) => kinds.includes(kind(s.categoryId)) && !ways.some((w) => fold(w.note) === fold(s.note)))].slice(0, limit);
+  }
   return [...same, ...suggest(past, '', now, limit * 2).filter((s) => !names.has(fold(s.note)))].slice(0, limit);
 }

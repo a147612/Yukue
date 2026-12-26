@@ -286,9 +286,9 @@ describe('suggest', () => {
       entry('2026-12-04', 320, { note: '小巷子', paymentId: 'card' }), entry('2026-12-05', 320, { note: '市場', paymentId: 'cash' }), entry('2026-12-06', 320, { note: '破冰船', categoryId: 'trip' }),
     ] };
     expect(namesFor(entry('2026-12-23', 320, { paymentId: 'card' }), book, '2026-12-23').map((s) => s.note)).toEqual(['小巷子', '綠茶']);
-    // UBER: which of the two first, then only what cost the same.
-    const uber = entry('2026-12-23', 320, { paymentId: 'card', check: true, notice: { from: '', text: '', shop: 'UBER' } });
-    expect(namesFor(uber, book, '2026-12-23').map((s) => [s.label, s.note])).toEqual([['叫車', 'Uber'], ['外送', 'Uber Eats'], [undefined, '小巷子']]);
+    // UBER is taken for a meal: the ride first, then only what cost the same.
+    const uber = entry('2026-12-23', 320, { note: 'Uber Eats', paymentId: 'card', check: true, notice: { from: '', text: '', shop: 'UBER' } });
+    expect(namesFor(uber, book, '2026-12-23').map((s) => [s.label, s.note])).toEqual([['是叫車', 'Uber'], [undefined, '小巷子']]);
   });
   const list = [
     entry('2026-12-20', 110, { note: '雞肉飯', time: '12:10', paymentId: 'cash' }),

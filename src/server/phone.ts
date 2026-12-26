@@ -8,7 +8,7 @@ import { byHand, placer } from '../core/owner.ts';
 import { fromWallet, joined, readNotice, samePayment, walletShop, withoutPlace } from '../core/notice.ts';
 import { readQuick } from '../core/quick.ts';
 import { due } from '../core/recurring.ts';
-import { waysOf } from '../core/shops.ts';
+import { otherWays } from '../core/shops.ts';
 import { suggest } from '../core/suggest.ts';
 import type { Day, Entry } from '../core/types.ts';
 import type { Desk } from './store.ts';
@@ -40,10 +40,9 @@ export async function fromNotice(d: Desk, input: { app?: string; title?: string;
   }
   // Some put the shop in the line under the title.
   const shop = n.shop || (!wallet && input.subtitle && !/\d{2,}/.test(input.subtitle) ? withoutPlace(String(input.subtitle)) : ''), note = nameFor(shop, d.book.entries);
-  // UBER is a ride or a meal: left open, to be told with one tap.
-  const ways = waysOf(shop), paymentId = cardFor({ from, text, shop }, d.book.payments), at = d.stamp();
+  const paymentId = cardFor({ from, text, shop }, d.book.payments), at = d.stamp();
   const known = (name: string) => categoryFor(name, d.book.entries, d.book.categories);
-  const day = n.date ?? now.day, categoryId = (!ways.length && (known(note) ?? known(shop))) || 'other', rate = rateOf(d.book.payments.find((p) => p.id === paymentId));
+  const day = n.date ?? now.day, categoryId = known(note) ?? known(shop) ?? 'other', rate = rateOf(d.book.payments.find((p) => p.id === paymentId));
   // The bank tells the price alone, in 台幣 also when it was paid in 日幣. The fee comes on the statement.
   const far = n.amount !== null && rate > 0 && (n.abroad || likelyAbroad(d.book, { note, categoryId, date: day }));
   const e: Entry = {
@@ -57,7 +56,7 @@ export async function fromNotice(d: Desk, input: { app?: string; title?: string;
     if (!twin.deleted && JSON.stringify(better) !== JSON.stringify(twin)) await d.save(`補上通知 ${twin.amount} 元`, [{ kind: 'entry', rec: better }]);
     return { saved: false, text: better.note && !twin.note ? `補上店名，${better.note} ${money(better.amount)} 元` : '這筆剛剛記過了' };
   }
-  await d.save(`通知記帳 ${note || (ways.length ? shop : '')} ${e.amount} 元`, [{ kind: 'entry', rec: e }]);
+  await d.save(`通知記帳 ${note} ${e.amount} 元`, [{ kind: 'entry', rec: e }]);
   // The bank and LINE Pay write in the same second, and neither request saw the other's record.
   const all = await d.again(), mine = all.book.entries.find((x) => x.id === e.id && !x.deleted), other = mine && samePayment(mine, all.book.entries.filter((x) => !x.deleted), d.book.payments);
   if (mine && other) {
@@ -66,7 +65,7 @@ export async function fromNotice(d: Desk, input: { app?: string; title?: string;
     return { saved: false, text: '這筆剛剛記過了' };
   }
   const what = n.amount === null ? `${n.foreign!.currency} ${n.foreign!.amount}，台幣金額等你補` : `${money(e.amount)} 元${e.fee ? `（含國外手續費 ${money(e.fee)}）` : ''}`;
-  return { saved: true, text: [`記下了，${note || (ways.length ? shop : nameOf(d, e.categoryId))} ${what}`, ways.length > 0 && `是${ways.map((w) => w.label).join('還是')}，在首頁點一下`, leftLine(d, now.day)].filter(Boolean).join('。') };
+  return { saved: true, text: [`記下了，${note || nameOf(d, e.categoryId)} ${what}`, ...otherWays(e).map((w) => `如果是${w.label}，在首頁點一下`), leftLine(d, now.day)].filter(Boolean).join('。') };
 }
 
 /** 說一句就記. */

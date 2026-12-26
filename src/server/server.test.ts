@@ -333,7 +333,7 @@ describe('the phone', () => {
     });
     it('goes on calling a shop by the name it was given', async () => {
       await notice(line('海星食品有限公司'));
-      expect(last()).toMatchObject({ note: '海星食品有限公司', categoryId: 'other' });
+      expect(last()).toMatchObject({ note: '海星食品', categoryId: 'other' });
       await change({ note: '海星便當', categoryId: 'food/meal', check: undefined });
       store.clock += 24 * 3600_000;
       await notice(line('海星食品有限公司'));
@@ -370,11 +370,13 @@ describe('the phone', () => {
       await notice({ app: '永豐銀行', body: '信用卡交易約NT$400元\n12月23日 12:20 在STEAMGAMES.COM交易。' });
       expect(last()).toMatchObject({ amount: 406, fee: 6, note: 'Steam', categoryId: 'fun/game', paymentId: 'wave' });
     });
-    it('leaves UBER open until it is told what it was', async () => {
+    it('takes UBER for a delivery, and says that a ride is one tap away', async () => {
       await store.put([toRow('u', 'entry', entry('2026-12-01', 250, { id: 'ride', note: 'Uber', categoryId: 'move/taxi', updatedAt: 1 }))]);
       const r = await notice({ app: '永豐銀行', title: '消費通知', body: '您於12/23 12:28在UBER消費NT$250元' });
-      expect(r.text).toMatch(/^記下了，UBER 250 元。是叫車還是外送，在首頁點一下。/);
-      expect(last()).toMatchObject({ amount: 250, note: '', categoryId: 'other', paymentId: 'wave', check: true, notice: { shop: 'UBER' } });
+      expect(r.text).toMatch(/^記下了，Uber Eats 250 元。如果是叫車，在首頁點一下。/);
+      expect(last()).toMatchObject({ amount: 250, note: 'Uber Eats', categoryId: 'food/meal', paymentId: 'wave', check: true, notice: { shop: 'UBER' } });
+      expect((await notice({ app: '永豐銀行', body: '信用卡交易約NT$275元\n12月23日 12:28 在UBER FORMOSA CO.,LTD.交易。' })).text).toMatch(/^記下了，Uber Eats 275 元。如果是叫車/);
+      expect(last()).toMatchObject({ amount: 275, note: 'Uber Eats', categoryId: 'food/meal', time: '12:28' });
       await notice({ app: '永豐銀行', title: '消費通知', body: '您於12/23 12:29在UBER *EATS消費NT$180元' });
       expect(last()).toMatchObject({ amount: 180, note: 'Uber Eats', categoryId: 'food/meal' });
     });

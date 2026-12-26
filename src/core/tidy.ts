@@ -2,6 +2,8 @@ import { SAVING_NAMES } from './categories.ts';
 import { findRecurring, pairs } from './findRecurring.ts';
 import { sum } from './money.ts';
 import type { AnyRecord, Change, Kind } from './rows.ts';
+import { waysOf } from './shops.ts';
+import { fold } from './text.ts';
 import type { Book, Category, Entry, Payment } from './types.ts';
 
 // Brings records made by an earlier version, or put back from an old backup,
@@ -41,6 +43,14 @@ export function tidy(b: Book): Change[] {
     if (!e.lent) continue;
     const { lent, ...rest } = now('entry', e) as OldEntry;
     put('entry', e, { ...rest, amount: Math.max(0, sum([e.amount, ...lent!.map((l) => -l.amount)])) });
+  }
+
+  // UBER is mostly a meal. What nobody looked at yet was left without a name, or had the company's own.
+  for (const e of b.entries) {
+    const [mostly, ...rest] = e.check && !e.deleted ? waysOf(e.notice?.shop ?? '') : [];
+    if (!mostly || (e.note.trim() && (!waysOf(e.note).length || rest.some((w) => fold(w.note) === fold(e.note))))) continue;
+    const at = b.categories.some((c) => c.id === mostly.categoryId && !c.deleted) ? mostly.categoryId : e.categoryId;
+    put('entry', e, { ...now('entry', e), note: mostly.note, categoryId: at });
   }
 
   // 水電瓦斯不算固定支出: it is never the same sum.

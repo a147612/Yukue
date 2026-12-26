@@ -7,6 +7,8 @@ import type { Entry } from './types.ts';
 const COLLECTS = /^(?:[a-z]{2,3}\s*\*|(?:paypal|paddle(?:\.net)?|stripe|google|openai|klarna|line\s?pay|jko\s?pay|2c2p|連加(?:網路商業)?|街口(?:電支|支付)?|綠界(?:科技)?|藍新(?:科技|金流)?|全支付|全盈(?:\+?pay|支付)|悠遊付|icash\s?pay)\s*[*_-])\s*(?=\S)/i;
 /** What a card payment writes behind a name in Latin letters: 「PURCHASE」, a web address, a phone number. */
 const BEHIND = /(?:\s+(?:purchase|help\.\S+|www\.\S+|https?:\S+|\+?[\d-]{7,})|(?<=[a-z]{3})\.(?:com|net|ai)(?:\/bill)?)$/i;
+/** What kind of company it is: 「CO., LTD.」, 「股份有限公司」. */
+const COMPANY = /(?:(?:\s*,\s*|\s+)(?:co\s?[.,]+\s*,?\s*ltd|co\s+ltd|pte\.?\s+ltd|ltd|inc|corp|llc|gmbh|b\.v)\.?|(?<=\p{Script=Han}{2})(?:股份)?有限公司)$/iu;
 /** And in a name all in capitals, which nobody wrote by hand. */
 const BEHIND_CAPS = /\s+(?:PAYMENT|SUBSCRIPTION|SUBSCR|TAIPEI(?:\s+CITY)?|TAIWAN|TWN?)$/;
 /** Names that are written neither in capitals nor with only the first letter as one. */
@@ -14,9 +16,9 @@ const SPELLED = new Map(['YouTube', 'YouTube Premium', 'ChatGPT', 'OpenAI', 'iCl
 
 /** A shop's name without what the payment put around it, and not all in capitals. */
 export function plainName(shop: string): string {
-  let s = shop.normalize('NFKC').trim().replace(/\s+/g, ' ').replace(COLLECTS, '');
+  let s = shop.normalize('NFKC').trim().replace(/\s+/g, ' ').replace(COLLECTS, '').replace(COMPANY, '');
   if (/\p{Script=Han}|\p{Script=Katakana}|\p{Script=Hiragana}/u.test(s)) return s;
-  const cut = () => { const t = s.replace(BEHIND, ''); return /[a-z]/.test(t) ? t : t.replace(BEHIND_CAPS, ''); };
+  const cut = () => { const t = s.replace(BEHIND, '').replace(COMPANY, ''); return /[a-z]/.test(t) ? t : t.replace(BEHIND_CAPS, ''); };
   for (let t = cut(); t !== s; t = cut()) s = t;
   if (/[a-z]/.test(s)) return s;
   // IKEA and KFC stay as they are, STEAM becomes Steam.
@@ -38,10 +40,11 @@ export const chain = (folded: string): string => fold(chainName(folded) ?? folde
 
 /** What a payment may have been for when the name says two things. */
 export interface Way { label: string; note: string; categoryId: string }
-/** Companies that write one name for all they sell. Which it was only the person knows, and no record from before tells. */
+/** Companies that write one name for all they sell, with what it mostly is first. Which it was only the person knows. */
 const TWO_WAYS: { is: RegExp; ways: Way[] }[] = [
-  { is: /^uber(?:\*?(?:taiwan|tw|b\.?v\.?|pending|help\.uber\.com|\.com))*\*?$/, ways: [{ label: '叫車', note: 'Uber', categoryId: 'move/taxi' }, { label: '外送', note: 'Uber Eats', categoryId: 'food/meal' }] },
+  // 優步福爾摩沙 takes the money for rides and for meals alike: https://www.uber.com/tw/en/legal/payments-terms-of-service/
+  { is: /^(?:uber(?:\*?(?:formosa|taiwan|tw|b\.?v\.?|pending|help\.uber\.com|\.com))*\*?|優步福爾摩沙)$/, ways: [{ label: '外送', note: 'Uber Eats', categoryId: 'food/meal' }, { label: '叫車', note: 'Uber', categoryId: 'move/taxi' }] },
 ];
 export const waysOf = (shop: string): Way[] => TWO_WAYS.find((x) => x.is.test(fold(shop)) || x.is.test(fold(plainName(shop))))?.ways ?? [];
-/** A payment that waits to be told which of two it was. */
-export const undecided = (e: Entry): boolean => !!e.check && !e.note.trim() && waysOf(e.notice?.shop ?? '').length > 0;
+/** What else a payment nobody looked at yet may have been. */
+export const otherWays = (e: Entry): Way[] => (e.check ? waysOf(e.notice?.shop ?? '').filter((w) => fold(w.note) !== fold(e.note)) : []);

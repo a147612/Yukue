@@ -218,10 +218,11 @@ export function otherBranch(shop: string, entries: Entry[]): Entry | undefined {
  * by its name without the branch, or what the chain is called here. One that was
  * given another name by hand keeps it, as long as that was the same each time:
  * it may have been what was bought.
- * Empty when the name says two things.
+ * A name that says two things is what it mostly is, whatever it was the last time.
  */
 export function nameFor(shop: string, entries: Entry[]): string {
-  if (waysOf(shop).length) return '';
+  const [mostly] = waysOf(shop);
+  if (mostly) return mostly.note;
   const name = plainName(shop), want = fold(name), as = (e: Entry) => fold(e.note), live = entries.filter((e) => !e.deleted && e.kind === 'expense' && e.note.trim()).sort(later);
   if (!want) return '';
   // A chain sells all sorts, so what one payment there was called is not its name.

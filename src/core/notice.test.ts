@@ -21,6 +21,8 @@ describe('payment notifications', () => {
     ['付款 NT$ 90\n商店名稱: 海邊活動中心', { amount: 90, shop: '海邊活動中心' }],
     ['消費通知\n您的卡片於 UBER *EATS 有一筆 NT$250 消費', { amount: 250, shop: 'UBER *EATS' }],
     ['消費通知\nUBER TWD 250.00\n2026/12/22 18:05', { amount: 250, shop: 'UBER', date: '2026-12-22', time: '18:05' }],
+    ['信用卡交易約NT$250元\n12月22日 18:05 在SEAGULL FOODS CO., LTD.交易。', { amount: 250, shop: 'SEAGULL FOODS CO. LTD.', date: '2026-12-22', time: '18:05' }],
+    ['LINE Pay 付款 NT$ 250\n商店名稱: Seagull, Inc.', { amount: 250, shop: 'Seagull Inc.' }],
     ['信用卡消費 TWD250 (UBER) 12/22 18:05', { amount: 250, shop: 'UBER', date: '2026-12-22' }],
     ['您於12/23 18:05在UBER NT$250元', { amount: 250, shop: 'UBER', time: '18:05' }],
     ['信用卡消費通知\n交易金額 NT$250\n消費時間 18:05', { amount: 250, shop: '' }],

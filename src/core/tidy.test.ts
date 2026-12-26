@@ -92,5 +92,10 @@ describe('records of an earlier version', () => {
     expect(tidy(after)).toEqual([]);
   });
 
+  it('calls a delivery by its name when nobody looked at it yet', () => {
+    const told = (id: string, more: Partial<Entry>) => entry('2026-12-20', 250, { id, check: true, categoryId: 'move/taxi', notice: { from: '', text: '', shop: 'UBER FORMOSA CO.,LTD.' }, ...more });
+    const b = done(book({ entries: [told('raw', { note: 'Uber Formosa CO.,Ltd.' }), told('bare', { categoryId: 'other' }), told('ride', { note: 'Uber' }), told('meal', { note: '小火鍋', categoryId: 'food/hotpot' }), told('seen', { note: 'Uber Formosa CO.,Ltd.', check: undefined })] }));
+    expect(b.entries.map((e) => [e.id, e.note, e.categoryId])).toEqual([['raw', 'Uber Eats', 'food/meal'], ['bare', 'Uber Eats', 'food/meal'], ['ride', 'Uber', 'move/taxi'], ['meal', '小火鍋', 'food/hotpot'], ['seen', 'Uber Formosa CO.,Ltd.', 'move/taxi']]);
+  });
   it('has nothing to do in a new book', () => expect(tidy(book({ payments: [way('cash', 'cash'), way('card', 'card')] }))).toEqual([]));
 });

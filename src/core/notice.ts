@@ -53,7 +53,7 @@ export function walletShop(lines: string[]): string {
 
 /** Reads one message. `called` is the shop where the message says it without a word before it. */
 export function readNotice(raw: string, now: Day, called?: string): Notice | null {
-  const text = SIGNS.reduce((t, [sign, code]) => t.replace(sign, code), raw.normalize('NFKC')), shopAt = called?.normalize('NFKC').trim() ?? '';
+  const text = SIGNS.reduce((t, [sign, code]) => t.replace(sign, code), raw.normalize('NFKC')).replace(COMMA, ' '), shopAt = called?.normalize('NFKC').trim() ?? '';
   // A shop may well be called 活動中心 or 7-11, and neither is about the payment.
   const without = (shop?: string) => (shop ? text.replace(shop, ' ') : text);
   if (NOT_SPENT.test(without(shopAt || LABELLED.exec(text)?.[1]))) return null;
@@ -81,6 +81,8 @@ export function readNotice(raw: string, now: Day, called?: string): Notice | nul
   return out;
 }
 
+/** 「CO., LTD.」 is one name, though a comma ends one elsewhere. */
+const COMMA = /\s*,\s*(?=(?:ltd|inc|llc|corp)\b)/gi;
 const LABELLED = /(?:特約商店|商店名稱|消費地點|消費商店|商店|特店|店家|店名)\s*[:為]?\s*[「【]?([^\n,,。;」】()]{1,30})/;
 
 function shopIn(text: string): string {
