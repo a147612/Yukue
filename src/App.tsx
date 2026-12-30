@@ -26,6 +26,7 @@ import { calm, useDesk, useToday } from './ui/hooks.ts';
 import { cx, ToastLine } from './ui/parts.tsx';
 import { swap, usePath } from './ui/router.ts';
 import { Tabs } from './ui/Tabs.tsx';
+import { useTyping } from './ui/typing.ts';
 
 const TABS = [['/', '月曆', 'home'], ['/budget', '預算', 'budget'], ['/analysis', '分析', 'analysis']] as const;
 const PAGES: Record<string, () => JSX.Element | null> = {
@@ -39,6 +40,7 @@ const place = (path: string) => { const i = TABS.findIndex((t) => t[0] === path)
 export function App() {
   const ready = useReady(), desk = useDesk(), now = useToday();
   const raw = usePath(), path = PAGES[raw] ? raw : '/';
+  useTyping();
   useEffect(() => { if (ready) recordDue(); }, [ready, now]);
   useEffect(() => {
     const back = () => { if (document.visibilityState === 'visible') recordDue(); };

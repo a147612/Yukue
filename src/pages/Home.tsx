@@ -21,6 +21,7 @@ import { useLook } from '../ui/theme.ts';
 import { Chip, cx, LinkRow, money, MoneyInput, Panel, Roll } from '../ui/parts.tsx';
 import { Tinted } from '../ui/pickers.tsx';
 import { say } from '../ui/toast.ts';
+import { putAway } from '../ui/typing.ts';
 import { Split } from './Budget.tsx';
 import { Hero } from './Hero.tsx';
 
@@ -89,6 +90,7 @@ function Checks({ book, now }: { book: Book; now: Day }) {
   if (!list.length) return null;
   const looked = ({ check: _, ...e }: Entry): Entry => e;
   const answer = (es: Entry[], yes: boolean) => {
+    putAway();
     setGone((g) => ({ ...g, ...Object.fromEntries(es.map((e) => [e.id, yes ? 'yes' : 'no'])) }));
     setTimeout(() => {
       const { undo } = save(es.map((e) => ({ kind: 'entry', rec: yes ? looked(e) : { ...e, deleted: true } })));
@@ -152,6 +154,7 @@ function Pending({ book, now }: { book: Book; now: Day }) {
   if (!list.length) return null;
 
   const answer = (ds: Due[], yes: boolean) => {
+    putAway();
     setGone((g) => ({ ...g, ...Object.fromEntries(ds.map((d) => [keyOf(d), yes ? 'yes' : 'no'])) }));
     setTimeout(() => {
       const at = stamp();

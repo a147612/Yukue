@@ -27,7 +27,7 @@ i { font-style: normal; }
 .stage { position: relative; flex: 1; min-height: 0; }
 .page {
   position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none; overscroll-behavior-y: contain;
-  padding: calc(var(--top) + 18px) 16px calc(var(--bottom) + 124px);
+  padding: calc(var(--top) + 18px) 16px calc(var(--bottom) + 124px); scroll-padding-top: calc(var(--top) + 8px);
 }
 .page::-webkit-scrollbar { display: none; }
 .coming { animation: mist-in .6s .1s var(--out) backwards; }
@@ -51,7 +51,10 @@ i { font-style: normal; }
 
 .dock {
   position: absolute; z-index: 5; inset: auto 18px calc(var(--bottom) * .6 + 16px); display: flex; justify-content: space-between; pointer-events: none;
+  transition: opacity .25s .3s, translate .4s .3s var(--out), visibility 0s .3s;
 }
+/* Out of the way of the keyboard at once, and back when that has gone down. */
+[data-typing] .dock { opacity: 0; visibility: hidden; translate: 0 24px; transition: opacity .15s, translate .2s ease-in, visibility 0s .2s; }
 .dock > * { pointer-events: auto; }
 .tabs { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); touch-action: none; -webkit-user-select: none; user-select: none; }
 .tabs a { position: relative; display: flex; align-items: center; justify-content: center; color: var(--nav); transition: color .25s, scale .25s; -webkit-touch-callout: none; -webkit-user-drag: none; }
@@ -509,6 +512,7 @@ input::placeholder { color: var(--sub); opacity: 1; }
 
 /* ---- one line at the bottom ---- */
 .toast-slot { position: fixed; z-index: 9; inset: auto 16px calc(var(--bottom) * .6 + 92px); display: flex; justify-content: center; pointer-events: none; }
+[data-typing] .toast-slot { inset: calc(var(--top) + 10px) 16px auto; }
 .toast { display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 4px 20px; border-radius: calc(var(--round) * 24px); background: var(--key); color: var(--inverse); font-size: 15px; pointer-events: auto; animation: toast-in .5s var(--out) backwards; }
 .toast button { flex: none; height: 38px; margin-right: -8px; padding: 0 12px; border-radius: calc(var(--round) * 19px); background: color-mix(in srgb, currentColor 16%, transparent); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(18px) scale(.94); } }
