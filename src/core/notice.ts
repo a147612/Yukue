@@ -29,7 +29,10 @@ const FAR = /(?<!國內)(?:國外|海外|境外|跨國)\s*(?:網路|線上|一�
 const num = (s: string) => +s.replaceAll(',', '');
 
 /** Offers, bills and refunds name sums too, and none of them is a purchase. */
-const NOT_SPENT = /消費滿|刷滿|滿\s*(?:NT|\$|[\d,]+\s*元)|回饋|優惠|現折|折扣|抽獎|登錄|活動|贈|帳單|應繳|繳款|繳費期限|已入帳|轉入|存入|退款|退貨|退刷|取消|沖正|失敗|未成功|拒絕|驗證碼|轉帳給[你您]|(?:儲值|加值)(?:成功|完成)|額度(?:調整|提高)/;
+const NOT_SPENT = /消費滿|刷滿|滿\s*(?:NT|\$|[\d,]+\s*元)|回饋|優惠|現折|折扣|(?:可|來|再|天天|週週|點數?)抽|抽(?:獎|大獎|中|萬)|中獎|好手氣|截止|(?:購物|刷卡|抵用)金|抵用券|登錄|活動|贈|帳單|應繳|繳款|繳費期限|已入帳|轉入|存入|退款|退貨|退刷|取消|沖正|失敗|未成功|拒絕|驗證碼|轉帳給[你您]|(?:儲值|加值)(?:成功|完成)|額度(?:調整|提高)/;
+
+/** What a message about a payment says somewhere, unless it is 錢包 or a shop with a sum. */
+const PAID = /消費|刷卡|付款|支付|交易|扣款|扣繳|感應|授權|購買|簽帳|\b(?:paid|purchase|payment|spent|transaction|charged?)\b/i;
 
 /** Without the place behind it: 「小巷子, 臺北市信義區」 is 小巷子. */
 export const withoutPlace = (shop: string): string => shop.normalize('NFKC').replace(/\s*,(?!\s*(?:\d|(?:ltd|inc|co|llc)\b))[^,\n]+$/i, '').trim();
@@ -59,6 +62,7 @@ export function readNotice(raw: string, now: Day, called?: string): Notice | nul
   const without = (shop?: string) => (shop ? text.replace(shop, ' ') : text);
   if (NOT_SPENT.test(without(shopAt || LABELLED.exec(text)?.[1]))) return null;
   const shop = shopAt || shopIn(text), said = without(shop);
+  if (!shop && called === undefined && !PAID.test(said)) return null;
   const twd = new RegExp(`${NT}\\s*:?\\s*${NUM}`, 'i').exec(said) ?? new RegExp(`${NUM}\\s*元`).exec(said);
   const far = new RegExp(`(${ABROAD})\\s*\\$?\\s*${NUM}`, 'i').exec(said) ?? new RegExp(`${NUM}\\s*(${ABROAD})`, 'i').exec(said);
   // A sum on a line of its own, passed on without its sign.
