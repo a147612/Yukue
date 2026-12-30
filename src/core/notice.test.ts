@@ -66,6 +66,11 @@ describe('payment notifications', () => {
     expect(readNotice('付款 NT$ 90\n商店名稱: 7-11 車站門市', '2026-07-20')).not.toHaveProperty('date');
   });
 
+  it('takes a day still to come for no payment', () => {
+    const say = (day: string, now: string) => readNotice(`${day} 自動扣款 NT$5,000`, now);
+    expect([say('12/24', '2026-12-23'), say('2026/12/24', '2026-12-23'), say('1/1', '2026-12-31')]).toEqual([null, null, null]);
+    expect(say('12/23', '2026-12-23')).toMatchObject({ amount: 5000, date: '2026-12-23' });
+  });
   it('puts late December in the year before when read in January', () => {
     expect(readNotice('12/31 23:50 消費 $390', '2027-01-01')).toMatchObject({ date: '2026-12-31' });
   });

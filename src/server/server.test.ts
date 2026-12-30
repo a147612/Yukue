@@ -351,6 +351,7 @@ describe('the phone', () => {
     it('takes a sum without a shop for it, in place of what was written down on its day', async () => {
       const r = await notice(sumOnly);
       expect(r.text).toMatch(/^記下了，海燕電台 216 元（含國外手續費 3）。看起來是固定花費，不是的話在首頁改/);
+      expect((await tool('list_entries', { name: '海燕' })).text).toContain('還沒確認, 通知原文「星海銀行 信用卡消費213元通知」');
       expect(last()).toMatchObject({ note: '海燕電台', amount: 216, fee: 3, categoryId: 'subs/member', recurringId: 'radio', occurrence: '2026-12-20', check: true });
       expect(get(planned.id)!.deleted).toBe(true);
       expect((await tool('update_entries', { changes: [{ id: last().id, checked: true }] })).bad).toBeFalsy();

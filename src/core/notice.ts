@@ -74,8 +74,10 @@ export function readNotice(raw: string, now: Day, called?: string): Notice | nul
   if (day && +day[2] >= 1 && +day[2] <= 12 && +day[3] >= 1 && +day[3] <= 31) {
     const md = `${day[2].padStart(2, '0')}-${day[3].padStart(2, '0')}`;
     const d = `${day[1] ?? now.slice(0, 4)}-${md}`;
+    // Nothing was paid tomorrow: a deadline, or money that is yet to be taken.
+    if (d === addDays(now, 1) || (!day[1] && addDays(now, 1) === `${+now.slice(0, 4) + 1}-${md}`)) return null;
     // A message in early January about late December.
-    const found = d > addDays(now, 1) ? `${+now.slice(0, 4) - 1}-${md}` : d;
+    const found = d > now ? `${+now.slice(0, 4) - 1}-${md}` : d;
     if (found >= addDays(now, -30)) out.date = found;
   }
   if (clock) out.time = `${clock[1].padStart(2, '0')}:${clock[2]}`;
