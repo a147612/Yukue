@@ -4,7 +4,7 @@ import { bucketsOf } from '../core/categories.ts';
 import { addMonths, dayIn, dayOf, monthOf } from '../core/dates.ts';
 import { findRecurring, pairs, type Found } from '../core/findRecurring.ts';
 import { sum } from '../core/money.ts';
-import { inMonth, monthsCovered } from '../core/recurring.ts';
+import { monthsCovered, movedBy } from '../core/recurring.ts';
 import type { Book, Bucket, Category, Day, Recurring as Item, Rule } from '../core/types.ts';
 import { recordDue } from '../data/daily.ts';
 import { newId, save, stamp, useBook } from '../data/store.ts';
@@ -116,12 +116,7 @@ function Editor({ book, now, d: first, isNew, onDone }: { book: Book; now: Day; 
     if (!next.end) delete next.end;
     if (cost.fee !== undefined) next.fee = cost.fee; else delete next.fee;
     if (cost.covered) next.covered = cost.covered; else delete next.covered;
-    const rec: Item = { ...next, createdAt: old?.createdAt ?? at, updatedAt: at };
-    // The day was moved after this month's was already recorded: the new day does not ask for it again.
-    if (old && JSON.stringify(old.rule) !== JSON.stringify(rec.rule) && rec.rule.every !== 'week') {
-      const m = monthOf(now), done = book.entries.some((e) => e.recurringId === rec.id && e.occurrence && monthOf(e.occurrence) === m);
-      if (done) rec.skipped = [...new Set([...(rec.skipped ?? []), ...inMonth(rec, m)])];
-    }
+    const rec: Item = movedBy(old, { ...next, createdAt: old?.createdAt ?? at, updatedAt: at }, book.entries, monthOf(now));
     const { undo } = save([{ kind: 'recurring', rec }]);
     onDone();
     const n = recordDue();

@@ -8,7 +8,7 @@ import { amounts, numberIn } from '../core/instalments.ts';
 import { aside, cost, frontedIn, owedBy, sum } from '../core/money.ts';
 import { placer } from '../core/owner.ts';
 import { BY_CARD } from '../core/quick.ts';
-import { due } from '../core/recurring.ts';
+import { due, movedBy } from '../core/recurring.ts';
 import type { Change } from '../core/rows.ts';
 import { fold } from '../core/text.ts';
 import type { Bucket, Budget, Category, Day, Entry, EntryKind, Fronted, Instalment, Month, Payment, Recurring, Rule } from '../core/types.ts';
@@ -311,8 +311,8 @@ export const TOOLS: Tool[] = [
       }
       const start = a.start !== undefined ? dayOr(a.start, now.day) : old?.start ?? (rule.every === 'week' ? now.day : `${monthOf(now.day)}-01`);
       const { end: _, ...kept } = old ?? ({} as Recurring), end = a.end === undefined ? old?.end : a.end === null ? undefined : dayOr(a.end, '');
-      const rec: Recurring = withFee(d, { ...kept, id: old?.id ?? `claude-${at}`, createdAt: old?.createdAt ?? at, updatedAt: at, name, kind, amount: old?.amount ?? amountOf(a.amount), categoryId: cat, paymentId: a.payment === undefined ? old?.paymentId ?? null : payment(d, a.payment),
-        bucket: (a.bucket as Bucket | undefined) ?? old?.bucket ?? (rule.every === 'week' ? bucketsOf(d.book.categories).get(cat) ?? 'daily' : 'fixed'), rule, mode: a.mode === undefined ? old?.mode ?? 'ask' : a.mode === 'auto' ? 'auto' : 'ask', start, ...(end && { end }) } as Recurring, a, a.amount === undefined ? undefined : amountOf(a.amount));
+      const made: Recurring = withFee(d, { ...kept, id: old?.id ?? `claude-${at}`, createdAt: old?.createdAt ?? at, updatedAt: at, name, kind, amount: old?.amount ?? amountOf(a.amount), categoryId: cat, paymentId: a.payment === undefined ? old?.paymentId ?? null : payment(d, a.payment),
+        bucket: (a.bucket as Bucket | undefined) ?? old?.bucket ?? (rule.every === 'week' ? bucketsOf(d.book.categories).get(cat) ?? 'daily' : 'fixed'), rule, mode: a.mode === undefined ? old?.mode ?? 'ask' : a.mode === 'auto' ? 'auto' : 'ask', start, ...(end && { end }) } as Recurring, a, a.amount === undefined ? undefined : amountOf(a.amount)), rec = movedBy(old, made, d.book.entries, monthOf(now.day));
       await d.save(`${old ? '改' : '加'}固定收支「${name}」`, [{ kind: 'recurring', rec }]);
       return `${old ? 'Changed' : 'Added'} ${rec.name} ${money(rec.amount)}${feeLine(rec)}, ${ruleLine(rec.rule)}, ${rec.mode}, from ${rec.start}${rec.end ? ` to ${rec.end}` : ''} id ${rec.id}`;
     },

@@ -1,4 +1,5 @@
 import { charged, likelyAbroad, rateOf } from '../core/abroad.ts';
+import { asBill, billsFor, isGuess } from '../core/bills.ts';
 import { isOver, summarize } from '../core/budget.ts';
 import { cardFor } from '../core/cards.ts';
 import { categoryFor, nameFor, relevant } from '../core/categories.ts';
@@ -54,9 +55,11 @@ export async function fromNotice(d: Desk, input: { app?: string; title?: string;
   if (twin) {
     const better = joined(twin, e, d.book.payments, rate);
     if (!twin.deleted && JSON.stringify(better) !== JSON.stringify(twin)) await d.save(`補上通知 ${twin.amount} 元`, [{ kind: 'entry', rec: better }]);
-    return { saved: false, text: better.note && !twin.note ? `補上店名，${better.note} ${money(better.amount)} 元` : '這筆剛剛記過了' };
+    return { saved: false, text: better.note !== twin.note ? `補上店名，${better.note} ${money(better.amount)} 元` : '這筆剛剛記過了' };
   }
-  await d.save(`通知記帳 ${note} ${e.amount} 元`, [{ kind: 'entry', rec: e }]);
+  // Only a sum: a bill of about that sum that is due about now says what it was for.
+  const bill = note ? undefined : billsFor(e, d.book).find((m) => m.sure), rec = bill ? asBill(e, bill, d.book) : e;
+  await d.save(`通知記帳 ${rec.note} ${rec.amount} 元`, [{ kind: 'entry', rec }]);
   // The bank and LINE Pay write in the same second, and neither request saw the other's record.
   const all = await d.again(), mine = all.book.entries.find((x) => x.id === e.id && !x.deleted), other = mine && samePayment(mine, all.book.entries.filter((x) => !x.deleted), d.book.payments);
   if (mine && other) {
@@ -64,8 +67,9 @@ export async function fromNotice(d: Desk, input: { app?: string; title?: string;
     await all.save(`合成同一筆 ${kept.amount} 元`, [{ kind: 'entry', rec: joined(kept, extra, d.book.payments, rate) }, { kind: 'entry', rec: { ...extra, deleted: true } }]);
     return { saved: false, text: '這筆剛剛記過了' };
   }
-  const what = n.amount === null ? `${n.foreign!.currency} ${n.foreign!.amount}，台幣金額等你補` : `${money(e.amount)} 元${e.fee ? `（含國外手續費 ${money(e.fee)}）` : ''}`;
-  return { saved: true, text: [`記下了，${note || nameOf(d, e.categoryId)} ${what}`, ...otherWays(e).map((w) => `如果是${w.label}，在首頁點一下`), leftLine(d, now.day)].filter(Boolean).join('。') };
+  const kept = d.book.entries.find((x) => x.id === e.id)!;
+  const what = n.amount === null ? `${n.foreign!.currency} ${n.foreign!.amount}，台幣金額等你補` : `${money(kept.amount)} 元${kept.fee ? `（含國外手續費 ${money(kept.fee)}）` : ''}`;
+  return { saved: true, text: [`記下了，${kept.note || nameOf(d, kept.categoryId)} ${what}`, isGuess(kept) && '看起來是固定花費，不是的話在首頁改', ...otherWays(e).map((w) => `如果是${w.label}，在首頁點一下`), leftLine(d, now.day)].filter(Boolean).join('。') };
 }
 
 /** 說一句就記. */

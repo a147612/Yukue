@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { follow } from '../core/bills.ts';
 import { starterCategories } from '../core/categories.ts';
 import type { Book, Payment } from '../core/types.ts';
 import { emptyBook, KINDS, LIST, withChanges, type AnyRecord, type Change } from '../core/rows.ts';
@@ -81,17 +82,22 @@ function never({ kind, rec }: Change): AnyRecord {
 }
 
 /**
- * Saves changes made here. Returns what puts everything back as it was: a new
- * edit of its own, so it reaches the other devices too.
+ * Saves changes made here, with what changes along with them. Returns what was
+ * saved, and what puts everything back as it was: a new edit of its own, so it
+ * reaches the other devices too.
  */
-export function save(changes: Change[]): { undo: () => void; done: Promise<void> } {
+export function save(given: Change[]): Saved {
+  return keep(follow(book, given));
+}
+export interface Saved { undo: () => void; done: Promise<void>; saved: Change[] }
+function keep(changes: Change[]): Saved {
   const at = stamp();
   const before = changes.map((c) => ({ kind: c.kind, rec: (book[LIST[c.kind]] as AnyRecord[]).find((r) => r.id === c.rec.id) ?? never(c) }) as Change);
   const now = changes.map(({ kind, rec }) => ({ kind, rec: { ...rec, updatedAt: at } }) as Change);
   apply(now);
   const done = write(now, 1).then(() => localSubs.forEach((f) => f()));
   done.catch(() => failedSubs.forEach((f) => f()));
-  return { done, undo: () => void save(before) };
+  return { done, saved: now, undo: () => void keep(before) };
 }
 
 /**

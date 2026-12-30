@@ -1,3 +1,4 @@
+import { follow } from '../core/bills.ts';
 import type { Book } from '../core/types.ts';
 import { changesFrom, emptyBook, toRow, withChanges, type Change, type ServerRow } from '../core/rows.ts';
 import { tidy } from '../core/tidy.ts';
@@ -44,7 +45,7 @@ export class Desk {
   async save(what: string, changes: Change[]): Promise<void> {
     if (!changes.length) return;
     const at = this.stamp();
-    const rows = changes.map((c) => { const { user_id: _, ...row } = toRow('', c.kind, { ...c.rec, updatedAt: at }); return row; });
+    const rows = follow(this.book, changes).map((c) => { const { user_id: _, ...row } = toRow('', c.kind, { ...c.rec, updatedAt: at }); return row; });
     const before: ServerRow[] = [], added: Logged['added'] = [];
     for (const r of rows) {
       const old = this.raw.get(`${r.kind} ${r.id}`);

@@ -21,7 +21,7 @@ export function occurrences(r: Recurring, a: Day, b: Day): Day[] {
 }
 
 /** How many months one payment covers. 1 for anything that comes every month or more often. */
-export function monthsCovered(r: Recurring): number {
+export function monthsCovered(r: Pick<Recurring, 'rule'>): number {
   if (r.rule.every === 'year') return 12;
   return r.rule.every === 'month' ? r.rule.interval : 1;
 }
@@ -31,12 +31,12 @@ export const isOn = (r: Recurring, m: Month): boolean =>
   !r.deleted && monthIndex(monthOf(r.start)) - monthsCovered(r) < monthIndex(m) && (!r.end || monthOf(r.end) >= m);
 
 /** What a payment looks like that no item made. */
-type Bill = Pick<Recurring, 'kind' | 'name' | 'categoryId' | 'amount'>;
-/** Whether a record paid this bill: it has its name, or no name but the category and about the sum. */
+type Bill = Pick<Recurring, 'kind' | 'name' | 'categoryId' | 'amount' | 'rule'>;
+/** Whether a record paid this bill: it has its name, or no name but the category and about the sum. A small sum by the name of a yearly bill is something else: a ride, not the membership. */
 export function isPayment(e: Entry, r: Bill): boolean {
   if (e.kind !== r.kind || e.recurringId || e.deleted || e.back) return false;
   const name = fold(e.note);
-  return name ? name === fold(r.name) : e.categoryId === r.categoryId && Math.abs(e.amount - r.amount) <= r.amount * 0.5;
+  return name ? name === fold(r.name) && (monthsCovered(r) < 2 || e.amount >= r.amount * 0.5) : e.categoryId === r.categoryId && Math.abs(e.amount - r.amount) <= r.amount * 0.5;
 }
 
 /** The due day that a payment was for. Bills are paid late more often than early, so a day early counts as two. */
@@ -66,13 +66,22 @@ const added = (r: Recurring): Day => `${new Date(r.createdAt + TAIPEI).toISOStri
  * payment that was typed in or imported.
  */
 export function open(items: Recurring[], entries: Entry[], a: Day, b: Day): Due[] {
-  const have = new Set(entries.filter((e) => e.recurringId && e.occurrence).map((e) => key(e.recurringId!, e.occurrence!)));
+  // What comes once a month is answered for the month, also when its day was moved since.
+  const slot = (r: Recurring, d: Day) => key(r.id, r.rule.every === 'week' ? d : monthOf(d));
+  const have = new Set(entries.filter((e) => e.recurringId && e.occurrence).flatMap((e) => [key(e.recurringId!, e.occurrence!), key(e.recurringId!, monthOf(e.occurrence!))]));
   const near = entries.filter((e) => e.date >= addDays(a, -45) && e.date <= addDays(b, 45));
   return items.filter((r) => !r.deleted).flatMap((item) => {
-    const days = occurrences(item, a > added(item) ? a : added(item), b).filter((d) => !have.has(key(item.id, d)) && !item.skipped?.includes(d));
+    const days = occurrences(item, a > added(item) ? a : added(item), b).filter((d) => !have.has(slot(item, d)) && !item.skipped?.includes(d));
     const paid = new Set(days.length && item.rule.every !== 'week' ? near.filter((e) => isPayment(e, item)).map((e) => dueFor(item, e.date)) : []);
     return days.filter((d) => !paid.has(d)).map((date) => ({ item, date }));
   });
+}
+
+/** An item whose day was changed by hand. A month that is answered by the old day is not asked about again by the new one. */
+export function movedBy(old: Recurring | undefined, next: Recurring, entries: Entry[], m: Month): Recurring {
+  if (!old || next.rule.every === 'week' || JSON.stringify(old.rule) === JSON.stringify(next.rule)) return next;
+  const had = inMonth(old, m), left = open([old], entries, `${m}-01`, dayIn(m, 31));
+  return had.length && !left.length ? { ...next, skipped: [...new Set([...(next.skipped ?? []), ...inMonth(next, m)])] } : next;
 }
 
 /** What has come due up to today, oldest first. `record` can be written at once; `ask` waits for a yes. */

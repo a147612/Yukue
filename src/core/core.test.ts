@@ -5,7 +5,7 @@ import { addDays, addMonths, dayIn, daysInMonth, weekday } from './dates.ts';
 import { entry, item, sampleBook } from './fixtures.ts';
 import { amounts, creditHeld, dueIn, numberIn } from './instalments.ts';
 import { percents, sum } from './money.ts';
-import { due, dueFor, entryFor, occurrences, upcoming } from './recurring.ts';
+import { due, dueFor, entryFor, movedBy, occurrences, upcoming } from './recurring.ts';
 import { byHand } from './owner.ts';
 import { forAmount, namesFor, suggest } from './suggest.ts';
 
@@ -70,6 +70,21 @@ describe('recurring', () => {
     expect(days({}, entry('2026-12-08', 900, { categoryId: 'home' }), entry('2026-12-05', 22000, { categoryId: 'home', note: '沙發' }))).toEqual(['2026-12-05']);
     expect(days({}, entry('2026-11-06', 22000, { note: '房租' }))).toEqual(['2026-12-05']);
     expect(days({ end: '2026-09-05' })).toEqual([]);
+  });
+  it('takes a small sum by the name of a yearly bill for something else', () => {
+    const club = item({ name: '海風會員', amount: 1500, start: '2025-12-20', rule: { every: 'year', month: 12, day: 20 } });
+    expect(due([club], [entry('2026-12-18', 160, { note: '海風會員' })], TODAY).record).toHaveLength(1);
+    expect(due([club], [entry('2026-12-18', 1400, { note: '海風會員' })], TODAY).record).toEqual([]);
+  });
+  it('answers a month once, also when its day is moved by hand', () => {
+    const rent = item({ id: 'r', name: '房租', amount: 22000, createdAt: Date.parse('2026-12-01T04:00Z'), rule: { every: 'month', interval: 1, day: 5 } }), to20 = { ...rent, rule: { ...rent.rule, day: 20 } } as typeof rent;
+    const open = (r: typeof rent, ...es: ReturnType<typeof entry>[]) => due([r], es, TODAY).record.map((d) => d.date), made = entryFor({ item: rent, date: '2026-12-05' }, 1), typed = entry('2026-12-05', 22000, { note: '房租' });
+    expect(open(to20, made)).toEqual([]);
+    expect(open(to20, typed)).toEqual(['2026-12-20']);
+    expect(open(movedBy(rent, to20, [typed], '2026-12'), typed)).toEqual([]);
+    // Not paid yet: the new day asks.
+    expect(movedBy(rent, to20, [], '2026-12')).toBe(to20);
+    expect(movedBy(rent, { ...rent, amount: 1 }, [typed], '2026-12').skipped).toBeUndefined();
   });
   it('lists the bills still to come', () => {
     expect(upcoming(sampleBook().recurring, TODAY).map((d) => [d.item.id, d.date])).toEqual([['rent', '2027-01-05'], ['class', '2027-01-10']]);

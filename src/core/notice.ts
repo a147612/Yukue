@@ -1,4 +1,5 @@
 import { charged, onCard, price } from './abroad.ts';
+import { isGuess, unguessed } from './bills.ts';
 import { bankOf, cardNamed } from './cards.ts';
 import { addDays } from './dates.ts';
 import { frontedIn, sum } from './money.ts';
@@ -122,9 +123,11 @@ export function samePayment(e: Entry, entries: Entry[], payments: Payment[] = []
 
 /**
  * One record out of what two messages told of a payment. The second may know
- * the shop, the card or the fee. What was filled in by hand stays as it is.
+ * the shop, the card or the fee. What was filled in by hand stays as it is,
+ * and the bill it was taken for only until a shop is named.
  */
-export function joined(first: Entry, second: Entry, payments: Payment[], rate: number): Entry {
+export function joined(one: Entry, two: Entry, payments: Payment[], rate: number): Entry {
+  const second = unguessed(two), first = isGuess(one) && second.notice?.shop ? unguessed(one) : one;
   const n = second.notice!, card = cardNamed(n, payments);
   return {
     ...first,

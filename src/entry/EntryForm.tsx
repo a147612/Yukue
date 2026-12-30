@@ -10,7 +10,7 @@ import { fold } from '../core/text.ts';
 import type { Day, Entry } from '../core/types.ts';
 import { getBook, newId, save, stamp, useBook } from '../data/store.ts';
 import { Icon, Tick } from '../ui/Icons.tsx';
-import { clock, dayNear, yuan } from '../ui/format.ts';
+import { clock, dayNear, movedLine, yuan } from '../ui/format.ts';
 import { calm } from '../ui/hooks.ts';
 import { cleanMoney, cx, group, money, MoneyInput, Seg, SureButton } from '../ui/parts.tsx';
 import { bigs, CategoryPicker, livePayments, Tinted } from '../ui/pickers.tsx';
@@ -125,15 +125,15 @@ export function EntryForm({ entry, due, date, keypad, onDone }: { entry?: Entry;
     // A bucket set for the old category would hold the entry in the wrong place.
     if (entry?.bucket && !entry.recurringId && entry.categoryId !== rec.categoryId) delete rec.bucket;
     if (expense && d.paymentId && !entry) localStorage.setItem(LAST_PAY, d.paymentId);
-    const { undo } = save([{ kind: 'entry', rec }]);
-    const name = rec.note || book.categories.find((c) => c.id === rec.categoryId)?.name || '';
+    const { undo, saved: kept } = save([{ kind: 'entry', rec }]);
+    const got = kept.find((c) => c.rec.id === rec.id)!.rec as Entry, name = rec.note || book.categories.find((c) => c.id === rec.categoryId)?.name || '';
     setSaved(true);
     setTimeout(() => {
       onDone?.();
       setSaved(false);
       busy.current = false;
       if (!onDone) setD(blank());
-      say(`${entry ? '改好了' : '記下了'}，${others ? `自己花 ${yuan(rec.amount)} 元，墊 ${yuan(others)} 元` : `${name} ${yuan(rec.amount)} 元`}`, undo);
+      say(`${entry ? '改好了' : '記下了'}，${others ? `自己花 ${yuan(rec.amount)} 元，墊 ${yuan(others)} 元` : `${name} ${yuan(got.amount)} 元`}${movedLine(kept)}`, undo);
     }, calm() ? 0 : 420);
   };
 

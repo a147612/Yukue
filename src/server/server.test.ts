@@ -226,9 +226,9 @@ describe('MCP', () => {
   });
 
   it('adds a recurring bill with its real start, and does not count it twice', async () => {
-    await tool('add_entries', { entries: [{ name: '電信費', amount: 599, category: '電信', date: '2026-12-14' }] });
-    expect((await tool('save_recurring', { name: '電信費', amount: 599, category: '帳單/電信', every: 'month', day: 14, mode: 'auto', start: '2025-03-14' })).text).toContain('from 2025-03-14');
-    expect((await tool('overview')).text).toContain('固定花費 20,599');
+    await tool('add_entries', { entries: [{ name: '電信費', amount: 750, category: '電信', date: '2026-12-18' }] });
+    expect((await tool('save_recurring', { name: '電信費', amount: 750, category: '帳單/電信', every: 'month', day: 18, mode: 'auto', start: '2025-03-18' })).text).toContain('from 2025-03-18');
+    expect((await tool('overview')).text).toContain('固定花費 20,750');
     const changed = await tool('save_recurring', { id: 'rent', amount: 21000 });
     expect(changed.text).toContain('房租 21,000, 每 1 個月 5 日, auto');
   });
@@ -339,6 +339,48 @@ describe('the phone', () => {
       await notice(line('海星食品有限公司'));
       expect(entries()).toHaveLength(6);
       expect(last()).toMatchObject({ note: '海星便當', categoryId: 'food/meal', date: '2026-12-24' });
+    });
+  });
+  describe('with a bill on the card', () => {
+    const radio = item({ id: 'radio', name: '海燕電台', amount: 214, fee: 3, categoryId: 'subs/member', paymentId: 'card', createdAt: Date.parse('2026-12-01'), rule: { every: 'month', interval: 1, day: 20 } });
+    const planned = entry('2026-12-20', 214, { id: 'rec-radio-2026-12-20', source: 'recurring', note: '海燕電台', categoryId: 'subs/member', bucket: 'fixed', recurringId: 'radio', occurrence: '2026-12-20', updatedAt: 1 });
+    const sumOnly = { app: '星海 Wallet', title: '星海銀行', body: '信用卡消費213元通知' };
+    const rec = () => store.map.get('recurring radio')!.data as unknown as { rule: object };
+    beforeEach(async () => { await store.put([toRow('u', 'recurring', radio), toRow('u', 'entry', planned)]); });
+
+    it('takes a sum without a shop for it, in place of what was written down on its day', async () => {
+      const r = await notice(sumOnly);
+      expect(r.text).toMatch(/^記下了，海燕電台 216 元（含國外手續費 3）。看起來是固定花費，不是的話在首頁改/);
+      expect(last()).toMatchObject({ note: '海燕電台', amount: 216, fee: 3, categoryId: 'subs/member', recurringId: 'radio', occurrence: '2026-12-20', check: true });
+      expect(get(planned.id)!.deleted).toBe(true);
+      expect((await tool('update_entries', { changes: [{ id: last().id, checked: true }] })).bad).toBeFalsy();
+      expect(rec().rule).toEqual({ every: 'month', interval: 1, day: 23 });
+      await tool('undo_last');
+      expect(rec().rule).toEqual({ every: 'month', interval: 1, day: 20 });
+      expect(last()).toMatchObject({ check: true, occurrence: '2026-12-20' });
+    });
+    it('puts back what was written down when the payment is undone', async () => {
+      await notice(sumOnly);
+      await tool('undo_last');
+      expect(get(planned.id)!.deleted).toBe(false);
+      expect(entries()).toHaveLength(5);
+    });
+    it.each([[0, 1], [1, 0]])('believes the shop when another message names one, in any order', async (...order) => {
+      const told = [sumOnly, { app: '錢包', title: '星海銀行 STAR BANK', subtitle: '小巷子, 臺北市信義區', body: '$213.00' }];
+      const said = [];
+      for (const i of order) said.push((await notice(told[i])).text);
+      if (order[0] === 0) expect(said[1]).toBe('補上店名，小巷子 213 元');
+      expect(entries()).toHaveLength(6);
+      expect(last()).toMatchObject({ note: '小巷子', amount: 213, categoryId: 'food', notice: { shop: '小巷子' } });
+      expect([last().fee, last().recurringId, last().bucket]).toEqual([undefined, undefined, undefined]);
+      expect(get(planned.id)!.deleted).toBe(false);
+    });
+    it('gives way when it is named something else through Claude', async () => {
+      await notice(sumOnly);
+      await tool('update_entries', { changes: [{ id: last().id, name: '便當', category: '餐飲/飯麵便當', checked: true }] });
+      expect(get(last().id)).toMatchObject({ note: '便當', amount: 213, categoryId: 'food/meal' });
+      expect(get(planned.id)!.deleted).toBe(false);
+      expect(rec().rule).toEqual({ every: 'month', interval: 1, day: 20 });
     });
   });
   describe('with a card of another bank', () => {

@@ -1,4 +1,5 @@
 import { onCard, price } from './abroad.ts';
+import { billsFor } from './bills.ts';
 import { bigOf, categoryFor, learned, relevant } from './categories.ts';
 import { daysBetween } from './dates.ts';
 import { byHand } from './owner.ts';
@@ -102,7 +103,7 @@ export function savingNames(book: Book, now: Day, limit = 6): { note: string; ca
   return [...by.values()].slice(0, limit);
 }
 
-/** 這筆花在哪裡: for a payment that came without a name. What cost the same before comes first, then what is recorded most. Where the shop's name says two things, the other one comes first, and after it only what cost the same and is of their kind. */
+/** 這筆花在哪裡: for a payment that came without a name. A bill of that sum comes first, then what cost the same before, then what is recorded most. Where the shop's name says two things, the other one comes first, and after it only what cost the same and is of their kind. */
 export function namesFor(e: Entry, book: Book, now: Day, limit = 6): Suggestion[] {
   const past = relevant(byHand(book, now), book.categories, false).filter((x) => x.id !== e.id && (!x.paymentId || !e.paymentId || x.paymentId === e.paymentId));
   const same = suggest(past, '', now, limit, (x) => onCard(x) === onCard(e)), names = new Set(same.map((s) => fold(s.note)));
@@ -112,5 +113,6 @@ export function namesFor(e: Entry, book: Book, now: Day, limit = 6): Suggestion[
     const others = otherWays(e).map((w) => ({ note: w.note, label: `是${w.label}`, amount: e.amount, categoryId: at(w), paymentId: e.paymentId, count: 0 }));
     return [...others, ...same.filter((s) => kinds.includes(kind(s.categoryId)) && !ways.some((w) => fold(w.note) === fold(s.note)))].slice(0, limit);
   }
-  return [...same, ...suggest(past, '', now, limit * 2).filter((s) => !names.has(fold(s.note)))].slice(0, limit);
+  const bills = billsFor(e, book).slice(0, 2).map(({ item: r }): Suggestion => ({ note: r.name, amount: e.amount, categoryId: r.categoryId, paymentId: e.paymentId, count: 0 }));
+  return [...bills, ...same, ...suggest(past, '', now, limit * 2).filter((s) => !names.has(fold(s.note)))].filter((s) => fold(s.note) !== fold(e.note)).slice(0, limit);
 }

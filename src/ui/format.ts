@@ -1,4 +1,5 @@
 import { dayOf, daysBetween, weekday } from '../core/dates.ts';
+import type { Change } from '../core/rows.ts';
 import type { Day, Entry, Month, Rule } from '../core/types.ts';
 
 export const yuan = (n: number): string => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -35,6 +36,9 @@ export function ruleText(r: Rule): string {
   const often = r.interval === 1 ? '每月' : r.interval === 12 ? '每年' : `每 ${r.interval} 個月`;
   return r.day >= 31 ? `${often}${r.interval === 1 ? '' : '的'}月底` : `${often} ${day}`;
 }
+
+/** Said along with 確認了 when that moved a bill to the day it was really paid. */
+export const movedLine = (saved: Change[]): string => saved.flatMap((c) => (c.kind === 'recurring' && !c.rec.deleted ? [`，以後算在${ruleText(c.rec.rule)}`] : []))[0] ?? '';
 
 export const clock = (d = new Date()): string => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 

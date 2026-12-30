@@ -1,3 +1,4 @@
+import { asBill, billsFor, standsIn } from './bills.ts';
 import { SAVING_NAMES } from './categories.ts';
 import { findRecurring, pairs } from './findRecurring.ts';
 import { sum } from './money.ts';
@@ -52,6 +53,21 @@ export function tidy(b: Book): Change[] {
     const at = b.categories.some((c) => c.id === mostly.categoryId && !c.deleted) ? mostly.categoryId : e.categoryId;
     put('entry', e, { ...now('entry', e), note: mostly.note, categoryId: at });
   }
+
+  // A payment that told only its sum is the bill it goes with, as long as nobody looked at it.
+  let seen = b;
+  for (const e of b.entries) {
+    const x = now('entry', e);
+    if (!x.check || x.deleted || !x.notice || x.notice.shop || x.note.trim() || x.recurringId) continue;
+    const bill = billsFor(x, seen).find((m) => m.sure);
+    if (!bill) continue;
+    const rec = asBill(x, bill, b);
+    put('entry', e, rec);
+    seen = { ...seen, entries: seen.entries.map((y) => (y === e ? rec : y)) };
+  }
+  // A device that heard nothing of the payment writes the bill down on its day. The payment is the one to keep.
+  const month = (e: Entry) => `${e.recurringId} ${e.occurrence?.slice(0, 7)}`, told = new Set(seen.entries.filter((e) => e.notice && e.recurringId && !e.deleted).map(month));
+  if (told.size) for (const e of b.entries) if (!e.deleted && standsIn(e) && told.has(month(e))) put('entry', e, { ...e, deleted: true });
 
   // 水電瓦斯不算固定支出: it is never the same sum.
   const utility = b.categories.find((c) => c.id === 'home/utility');
