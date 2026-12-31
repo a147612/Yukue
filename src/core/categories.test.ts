@@ -56,6 +56,7 @@ describe('guessing on a trip', () => {
 describe('a shop and its branches', () => {
   it.each([
     ['小巷子 車站店', '小巷子'], ['小巷子-車站門市', '小巷子'], ['小巷子（車站店）', '小巷子'], ['7-11 車站門市', '7-11'], ['Star Shop 車站店', 'Star Shop'],
+    ['(7-11_車站門市)', '7-11'], ['7-11_車站門市', '7-11'], ['7-11-車站門市', '7-11'], ['(7-11)車站門市', '(7-11)車站門市'], ['OK-mart_車站店', 'OK-mart'], ['【小巷子】', '小巷子'], ['(小)巷子 車站店', '(小)巷子'], ['統一超商車站門市', '統一超商'],
     ['小巷子', '小巷子'], ['阿明 牛肉麵店', '阿明 牛肉麵店'], ['拉麵 加蛋', '拉麵 加蛋'], ['小巷子車站店', '小巷子車站店'],
   ])('%s', (name, want) => expect(withoutBranch(name)).toBe(want));
 
@@ -75,6 +76,15 @@ describe('a shop and its branches', () => {
     // What one payment there was for does not become its name.
     expect(nameFor('7-Eleven', [entry('2026-12-04', 40, { note: '御飯糰', notice: { from: '錢包', text: '', shop: '7-Eleven' } })])).toBe('7-11');
     expect(categoryFor('FamilyMart', list, starterCategories(0))).toBe('food/store');
+  });
+  it('is not thrown off by brackets or by the line in 7-11', () => {
+    const names = ['(7-11_車站門市)', '（7-11_車站門市）', '7-11_車站門市', '7-ELEVEN_車站門市', '7-ELEVEN-車站門市', '7-11(車站門市)', '7-11車站門市', '統一超商車站門市', '統一超商-車站門市', '(統一超商)'];
+    for (const past of [[], list, [...list, entry('2026-12-04', 40, { note: '7-11', categoryId: 'food/cafe' })]]) for (const n of names) expect([n, nameFor(n, past)]).toEqual([n, '7-11']);
+    expect(['(小巷子_車站門市)', '(海星)', '(沒去過)', '全家(車站店)'].map((n) => nameFor(n, list))).toEqual(['小巷子', '海星', '沒去過', '全家']);
+  });
+  it('does not mind marks that nobody sees', () => {
+    expect(['小巷子\u2069', '\u2068沒去過\u2069'].map((n) => nameFor(n, list))).toEqual(['小巷子', '沒去過']);
+    expect(nameFor('小巷子', [entry('2026-12-04', 90, { note: '小巷子\u2069' })])).toBe('小巷子');
   });
   it('keeps a name given by hand only while it is always the same', () => {
     const told = (note: string) => entry('2026-12-05', 65, { note, notice: { from: 'LINE', text: '', shop: '海風商行' } });

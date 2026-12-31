@@ -1,4 +1,4 @@
-import { fold } from './text.ts';
+import { fold, seenOnly } from './text.ts';
 import type { Entry } from './types.ts';
 
 // What a shop is called in a message about a payment, and what people call it.
@@ -14,9 +14,12 @@ const BEHIND_CAPS = /\s+(?:PAYMENT|SUBSCRIPTION|SUBSCR|TAIPEI(?:\s+CITY)?|TAIWAN
 /** Names that are written neither in capitals nor with only the first letter as one. */
 const SPELLED = new Map(['YouTube', 'YouTube Premium', 'ChatGPT', 'OpenAI', 'iCloud', 'GitHub', 'PlayStation', 'UNIQLO', 'foodpanda', 'Google One', 'KKBOX', 'agoda', 'iHerb'].map((s) => [fold(s), s]));
 
+/** Without brackets around all of it: 「(小巷子)」 is 小巷子, and 「(小)巷子」 stays. */
+export const unwrapped = (name: string): string => name.replace(/^\s*[(「『【[]([^()「」『』【】[\]]+)[)」』】\]]\s*$/, '$1').trim();
+
 /** A shop's name without what the payment put around it, and not all in capitals. */
 export function plainName(shop: string): string {
-  let s = shop.normalize('NFKC').trim().replace(/\s+/g, ' ').replace(COLLECTS, '').replace(COMPANY, '');
+  let s = unwrapped(unwrapped(seenOnly(shop).normalize('NFKC').replace(/\s+/g, ' ')).replace(COLLECTS, '')).replace(COMPANY, '');
   if (/\p{Script=Han}|\p{Script=Katakana}|\p{Script=Hiragana}/u.test(s)) return s;
   const cut = () => { const t = s.replace(BEHIND, '').replace(COMPANY, ''); return /[a-z]/.test(t) ? t : t.replace(BEHIND_CAPS, ''); };
   for (let t = cut(); t !== s; t = cut()) s = t;
@@ -35,6 +38,10 @@ const CHAINS = new Map([
 /** Names that a card payment goes on with whatever it likes: UBER *EATS PENDING. */
 const GOES_ON: [RegExp, string][] = [[/^(?:uber\*?eats[a-z.*]*|優食(?:台灣|臺灣)?.*)$/, 'Uber Eats'], [/^(?:uber\*?trip[a-z.*]*|優步.*)$/, 'Uber']];
 export const chainName = (folded: string): string | undefined => CHAINS.get(folded) ?? GOES_ON.find(([is]) => is.test(folded))?.[1];
+/** Whether a name begins with a chain's and goes on with a branch right away: 「統一超商車站門市」. Gives that beginning. */
+export function chainInFront(name: string): string | undefined {
+  for (let i = 2; i < name.length; i++) if (CHAINS.has(fold(name.slice(0, i))) && /^\p{Script=Han}{1,6}(?:門市|分店)$/u.test(name.slice(i))) return name.slice(0, i).trim();
+}
 /** One key for all the names of a chain. */
 export const chain = (folded: string): string => fold(chainName(folded) ?? folded);
 

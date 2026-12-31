@@ -12,6 +12,7 @@ import { due } from '../core/recurring.ts';
 import { otherWays } from '../core/shops.ts';
 import { suggest } from '../core/suggest.ts';
 import type { Day, Entry } from '../core/types.ts';
+import { seenOnly } from '../core/text.ts';
 import type { Desk } from './store.ts';
 
 // What a Shortcut and the widget on the phone talk to. They get plain answers
@@ -30,7 +31,7 @@ const nameOf = (d: Desk, id: string) => d.book.categories.find((c) => c.id === i
 
 /** 通知自動記帳: one notification, passed on by a Shortcut. */
 export async function fromNotice(d: Desk, input: { app?: string; title?: string; subtitle?: string; body?: string }, now: Clock): Promise<{ saved: boolean; text: string }> {
-  const parts = [input.title, input.subtitle, input.body].map((x) => String(x ?? '').trim()).filter(Boolean);
+  const parts = [input.title, input.subtitle, input.body].map((x) => seenOnly(String(x ?? '')).trim()).filter(Boolean);
   const text = parts.join('\n').slice(0, 1000), lines = text.split('\n'), app = String(input.app ?? '').trim().slice(0, 40), wallet = fromWallet(app, lines), from = wallet ? '錢包' : app || '通知';
   if (!text) return { saved: false, text: '通知是空的' };
   const n = readNotice(text, now.day, wallet ? walletShop(lines) : undefined);

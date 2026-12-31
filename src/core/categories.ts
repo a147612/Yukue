@@ -1,5 +1,5 @@
-import { chain, chainName, plainName, waysOf } from './shops.ts';
-import { fold } from './text.ts';
+import { chain, chainInFront, chainName, plainName, unwrapped, waysOf } from './shops.ts';
+import { fold, seenOnly } from './text.ts';
 import type { Bucket, Category, Entry } from './types.ts';
 
 type Small = [id: string, name: string, bucket?: Bucket];
@@ -185,7 +185,8 @@ export function learned(entries: Entry[]): Map<string, string> {
 
 const later = (a: Entry, b: Entry) => a.updatedAt - b.updatedAt || (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? ''));
 
-const BRANCH = /^(.{2,}?)[\s\-_~(【[]+([^\s()【】[\]]{1,8}(?:店|門市|館|櫃|分公司))[)】\]]?$/u;
+/** A bracket opened in the shop's own name is closed there too, and the line in 7-11 or OK-mart is part of it. */
+const BRANCH = /^((?:[^(【[]|[(【[][^()【】[\]]*[)】\]]){2,}?)(?:[\s_~(【[]|(?<![a-z\d])-|-(?![a-z\d]))+([^\s()【】[\]]{1,8}(?:店|門市|館|櫃|分公司))[)】\]]?$/iu;
 /** The same with nothing in between. Only for a name known already, since where it ends can't be told. */
 const TIGHT = /^(?:\p{Script=Han}{2}店|\p{Script=Han}{1,6}(?:門市|分店))$/u;
 const bare = new Map<string, string>();
@@ -194,8 +195,8 @@ const bare = new Map<string, string>();
 export function withoutBranch(name: string): string {
   let s = bare.get(name);
   if (s === undefined) {
-    const m = BRANCH.exec(name.normalize('NFKC').trim());
-    bare.set(name, s = m && !guess(m[2]) ? m[1].trim() : name.trim());
+    const whole = unwrapped(name.normalize('NFKC')), m = BRANCH.exec(whole), front = m ? undefined : chainInFront(whole);
+    bare.set(name, s = m && !guess(m[2]) ? unwrapped(m[1]) : front ?? (whole === name.normalize('NFKC').trim() ? name.trim() : whole));
   }
   return s;
 }
@@ -229,11 +230,11 @@ export function nameFor(shop: string, entries: Entry[]): string {
   const bareName = fold(withoutBranch(name)), told = chainName(bareName) ? [] : live.filter((e) => e.notice?.shop && fold(plainName(e.notice.shop)) === want);
   // As it was before anyone changed it: that one was only looked at.
   const left = (e: Entry) => as(e) === want || as(e) === fold(e.notice?.shop ?? ''), given = told.filter((e) => !left(e)), last = told.at(-1);
-  if (last && !left(last) && given.every((e) => as(e) === as(last)) && !live.some((e) => as(e) === want && !told.includes(e))) return last.note.trim();
+  if (last && !left(last) && given.every((e) => as(e) === as(last)) && !live.some((e) => as(e) === want && !told.includes(e))) return seenOnly(last.note).trim();
   const exact = live.findLast((e) => as(e) === want);
-  if (exact) return exact.note.trim();
+  if (exact) return seenOnly(exact.note).trim();
   const before = otherBranch(name, live);
-  return before ? withoutBranch(before.note) : chainName(bareName) ?? withoutBranch(name);
+  return before ? withoutBranch(seenOnly(before.note)) : chainName(bareName) ?? withoutBranch(name);
 }
 
 /**

@@ -440,6 +440,10 @@ describe('the phone', () => {
     expect(last()).toMatchObject({ amount: 320, note: '小巷子', categoryId: 'food' });
     await notice({ app: 'Wallet', title: '7-ELEVEN', body: 'NT$45' });
     expect(last()).toMatchObject({ amount: 45, note: '7-11', date: '2026-12-23' });
+    await notice({ app: '錢包', title: '星海銀行 STAR BANK', subtitle: '(7-11_車站門市), 臺北市信義區', body: '$61.00' });
+    expect(last()).toMatchObject({ amount: 61, note: '7-11', categoryId: 'food/store' });
+    await notice({ app: 'LINE', title: 'LINE 錢包', body: '付款金額: NT$ 72\n商店名稱: \u2068(7-11_車站門市)\u2069' });
+    expect(last()).toMatchObject({ amount: 72, note: '7-11', categoryId: 'food/store' });
   });
   it('keeps what it could not read, and ignores the rest', async () => {
     expect(await notice({ app: '星海 Wallet', body: '刷卡消費滿NT$3,000送100元' })).toMatchObject({ saved: false });

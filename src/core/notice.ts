@@ -90,7 +90,7 @@ export function readNotice(raw: string, now: Day, called?: string): Notice | nul
 
 /** 「CO., LTD.」 is one name, though a comma ends one elsewhere. */
 const COMMA = /\s*,\s*(?=(?:ltd|inc|llc|corp)\b)/gi;
-const LABELLED = /(?:特約商店|商店名稱|消費地點|消費商店|商店|特店|店家|店名)\s*[:為]?\s*[「【]?([^\n,,。;」】()]{1,30})/;
+const LABELLED = /(?:特約商店|商店名稱|消費地點|消費商店|商店|特店|店家|店名)\s*(?:[:為]\s*[「【(]?|[「【]?)([^\n,,。;」】()]{1,30})/;
 
 function shopIn(text: string): string {
   // Words with a space between them only in Latin letters: 「UBER *EATS」, but not 「小巷子 消費」.
